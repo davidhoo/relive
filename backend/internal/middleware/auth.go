@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/davidhoo/relive/internal/model"
 	"github.com/davidhoo/relive/internal/service"
@@ -11,9 +12,10 @@ import (
 
 // Context keys
 const (
-	ContextUserIDKey   = "userID"
-	ContextUsernameKey = "username"
-	ContextDeviceIDKey = "deviceID"
+	ContextUserIDKey           = "userID"
+	ContextUsernameKey         = "username"
+	ContextDeviceIDKey         = "deviceID"
+	ContextThumbnailStartedKey = "thumbnailStarted"
 )
 
 // JWTAuth JWT 认证中间件
@@ -139,6 +141,9 @@ func FirstLoginCheck(authService service.AuthService) gin.HandlerFunc {
 // 同时支持 JWT（Web 端）和 API Key（嵌入式设备），任一通过即放行
 func PhotoAuth(authService service.AuthService, deviceService service.DeviceService) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if c.FullPath() == "/api/v1/photos/:id/thumbnail" {
+			c.Set(ContextThumbnailStartedKey, time.Now())
+		}
 		// 尝试 Authorization: Bearer <token>
 		authHeader := c.GetHeader("Authorization")
 		if authHeader != "" {

@@ -938,8 +938,10 @@ type TagsResponse struct {
 
 // PhotoCountsResponse 照片按状态计数响应
 type PhotoCountsResponse struct {
-	ActiveCount   int64 `json:"active_count"`
-	ExcludedCount int64 `json:"excluded_count"`
+	ActiveCount          int64 `json:"active_count"`
+	ExcludedCount        int64 `json:"excluded_count"`
+	VisibleActiveCount   int64 `json:"visible_active_count"`
+	VisibleExcludedCount int64 `json:"visible_excluded_count"`
 }
 
 // BatchUpdateStatusRequest 批量更新照片状态请求

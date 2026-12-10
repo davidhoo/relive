@@ -60,7 +60,8 @@ func Setup(db *gorm.DB, cfg *config.Config, appState *lifecycle.State) (*gin.Eng
 	// 在生产环境中，前端文件在 /app/frontend/dist
 	// 在开发环境中，前端由 Vite 独立提供
 	if cfg.Server.StaticPath != "" {
-		r.Static("/assets", cfg.Server.StaticPath+"/assets")
+		assetDir := filepath.Join(cfg.Server.StaticPath, "assets")
+		r.Group("", cacheBuiltAssets(assetDir)).Static("/assets", assetDir)
 		// SPA fallback - 静态文件优先，其余返回 index.html
 		r.NoRoute(func(c *gin.Context) {
 			p := c.Request.URL.Path

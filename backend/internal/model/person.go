@@ -9,6 +9,9 @@ const (
 	PersonCategoryStranger     = "stranger"
 )
 
+// PersonListOrder is also the SQLite expression index order for visible/hidden lists.
+const PersonListOrder = "CASE category WHEN 'family' THEN 0 WHEN 'friend' THEN 1 WHEN 'acquaintance' THEN 2 WHEN 'stranger' THEN 3 ELSE 4 END, photo_count DESC, face_count DESC, id ASC"
+
 var PersonCategories = []string{
 	PersonCategoryFamily,
 	PersonCategoryFriend,

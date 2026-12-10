@@ -39,7 +39,7 @@ const STUBS = {
 
 // 共享 store 状态引用：单测可通过 usePhotoStore().photoCounts 覆盖 systemTotal。
 const sharedStore = {
-  photoCounts: { active: 0, excluded: 0 },
+  photoCounts: { active: 0, excluded: 0, visibleActive: 8, visibleExcluded: 0 },
   scanPaths: [],
   categories: [],
   hotTags: [],
@@ -279,12 +279,8 @@ describe('PhotosContinuousBrowse', () => {
     await flushPromises()
     await flushPromises()
     const vm: any = wrapper.vm
-    // 连续浏览不应调用首屏分页列表接口（page/page_size/no_total）。
-    // 注意：loadFilteredTotal() 会调 getList({page:1,page_size:1}) 取系统总数，这是既有行为，
-    // 不属于“分页列表”请求，故这里只断言不带 no_total:true，不断言 getList 完全未调用。
-    expect(photoApi.getList).not.toHaveBeenCalledWith(
-      expect.objectContaining({ no_total: true }),
-    )
+    expect(photoApi.getList).not.toHaveBeenCalled()
+    expect(vm.total).toBe(8)
     // cursor 已返回非空数据
     expect(vm.continuousPhotos.map((p: any) => p.id)).toEqual([1, 2])
     // 连续浏览网格容器已渲染（v-else 分支命中）

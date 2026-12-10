@@ -141,6 +141,8 @@ export interface CountDerivedStatusByPathsResponse {
 }
 
 export interface PhotoCountsResponse {
+  visible_active_count?: number
+  visible_excluded_count?: number
   active_count: number
   excluded_count: number
 }

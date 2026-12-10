@@ -1,12 +1,14 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"image/color"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/davidhoo/relive/internal/model"
 	"github.com/davidhoo/relive/internal/repository"
@@ -27,6 +29,11 @@ type stubPhotoService struct {
 	countAllFunc               func() (int64, error)
 	countAnalyzedFunc          func() (int64, error)
 	countUnanalyzedFunc        func() (int64, error)
+}
+
+func (s *stubPhotoService) GetThumbnailPhoto(ctx context.Context, id uint) (*model.Photo, time.Duration, error) {
+	photo, err := s.GetPhotoByID(id)
+	return photo, 0, err
 }
 
 func (s *stubPhotoService) GetPhotos(req *model.GetPhotosRequest) ([]*model.Photo, int64, error) {

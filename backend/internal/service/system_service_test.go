@@ -82,3 +82,31 @@ func TestSystemService_GetStats_CacheServesStale(t *testing.T) {
 
 	invalidatePhotoStatsCache()
 }
+
+func TestPhotoStatsRefreshDoesNotBlockOrRestoreInvalidatedSnapshot(t *testing.T) {
+	c := photoStatsCache{ttl: time.Hour, snapshot: &photoStatsSnapshot{Total: 1}}
+	started, release := make(chan struct{}), make(chan struct{})
+	old, err := c.get(func() (photoStatsSnapshot, error) {
+		close(started)
+		<-release
+		return photoStatsSnapshot{Total: 2}, nil
+	})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, old.Total)
+	<-started
+	second, err := c.get(func() (photoStatsSnapshot, error) {
+		t.Error("duplicate refresh")
+		return photoStatsSnapshot{}, nil
+	})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, second.Total)
+	c.invalidate()
+	_, err = c.get(func() (photoStatsSnapshot, error) { return photoStatsSnapshot{Total: 3}, nil })
+	require.NoError(t, err)
+	close(release)
+	require.Eventually(t, func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return !c.refreshing && c.snapshot.Total == 3
+	}, time.Second, time.Millisecond)
+}

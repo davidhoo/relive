@@ -933,10 +933,7 @@ const handleExcludeSelected = async () => {
     ElMessage.success(`已移除 ${ids.length} 张照片`)
     selectedPhotos.value = new Set()
     lastSelectedIndex.value = -1
-    // 排除会改变筛选结果：从第一批刷新连续列表，避免旧游标产生遗漏。
-    refreshListAndTotal()
-    if (browseMode.value === 'continuous') refreshContinuousList()
-    loadPhotoCounts()
+    refreshAfterLibraryChange()
     void refreshPathDerivedStatusWhenVisible()
   } catch (error: any) {
     ElMessage.error(error.message || '移除失败')
@@ -953,9 +950,7 @@ const handleRestoreSelected = async () => {
     ElMessage.success(`已恢复 ${ids.length} 张照片`)
     selectedPhotos.value = new Set()
     lastSelectedIndex.value = -1
-    refreshListAndTotal()
-    if (browseMode.value === 'continuous') refreshContinuousList()
-    loadPhotoCounts()
+    refreshAfterLibraryChange()
     void refreshPathDerivedStatusWhenVisible()
   } catch (error: any) {
     ElMessage.error(error.message || '恢复失败')
@@ -1313,6 +1308,7 @@ const handleSavePath = async () => {
     }
 
     await configApi.updateScanPaths({ paths: newPaths })
+    refreshAfterLibraryChange()
     ElMessage.success(isEditPath.value ? '修改成功' : '添加成功')
     addPathDialogVisible.value = false
     await loadScanPaths()
@@ -1327,11 +1323,21 @@ const handleSavePath = async () => {
 const handleToggleEnabled = async (path: ScanPathConfig) => {
   try {
     await configApi.updateScanPaths({ paths: scanPaths.value })
+    refreshAfterLibraryChange()
     ElMessage.success(path.enabled ? '已启用' : '已禁用')
   } catch (error: any) {
     ElMessage.error('操作失败')
     path.enabled = !path.enabled
   }
+}
+
+// 路径范围或库内容发生变化时，重新取得当前视图的列表与计数。
+const refreshAfterLibraryChange = () => {
+  photoStore.invalidateAll()
+  if (browseMode.value === 'continuous') refreshContinuousList()
+  else void loadPhotos()
+  void loadFilteredTotal()
+  void loadPhotoCounts()
 }
 
 // 删除路径
@@ -1355,10 +1361,9 @@ const handleDeletePath = async (path: ScanPathConfig) => {
 
     const result = await configApi.deleteScanPath(path.id)
     ElMessage.success(result.message || '删除成功')
+    refreshAfterLibraryChange()
     await loadScanPaths()
-    loadPhotoCounts()
     loadCategoriesAndTags()
-    loadPhotos()
   } catch (error: any) {
     if (error !== 'cancel') {
       ElMessage.error(error.message || '删除失败')
@@ -1437,11 +1442,23 @@ const loadFilteredTotal = async () => {
   const reqId = nextReqId(filteredTotalReqId)
   filteredTotalReqId = reqId
   try {
+    const filters = buildPhotoFilterParams()
+    const { status, ...otherFilters } = filters
+    if (Object.keys(otherFilters).length === 0 && (!status || status === 'active' || status === 'excluded')) {
+      await photoStore.fetchPhotoCounts()
+      if (isStaleRequest(reqId, filteredTotalReqId)) return
+      const visible = status === 'excluded' ? photoStore.photoCounts.visibleExcluded : photoStore.photoCounts.visibleActive
+      if (visible !== undefined) {
+        total.value = visible
+        return
+      }
+      // Older servers only return library-wide counts. Fall back to the scoped query.
+    }
     // page_size=1 仅取 total，避免重复拉取列表数据；COUNT 才是耗时部分
     const params: any = {
       page: 1,
       page_size: 1,
-      ...buildPhotoFilterParams(),
+      ...filters,
     }
     const res = await photoApi.getList(params)
     if (isStaleRequest(reqId, filteredTotalReqId)) return
@@ -1503,7 +1520,7 @@ const handleAutoScanIntervalChange = async () => {
 }
 
 // 加载扫描路径
-const loadScanPaths = async () => {
+const loadScanPaths = async (loadDerived = true) => {
   scanPathLoading.value = true
   try {
     await photoStore.fetchScanPaths()
@@ -1514,7 +1531,7 @@ const loadScanPaths = async () => {
     scanPathLoading.value = false
   }
   // 派生状态异步加载，不阻塞路径表显示
-  void loadPathDerivedStatusWhenVisible()
+  if (loadDerived) void loadPathDerivedStatusWhenVisible()
 }
 
 // 加载分类和热门标签
@@ -1873,8 +1890,7 @@ const handleCleanup = async () => {
       ElMessage.info('清理完成：没有发现文件不存在的照片')
     }
 
-    // Reload photos to update the list
-    refreshListAndTotal()
+    refreshAfterLibraryChange()
     // 刷新路径照片数量
     await Promise.all([loadPathPhotoCounts(), refreshPathDerivedStatusWhenVisible()])
   } catch (error: any) {
@@ -1931,7 +1947,7 @@ const checkOngoingScanTask = async () => {
     const res = await photoApi.getScanTask()
     const { task, is_running } = res.data?.data || {}
 
-    if (is_running && task) {
+    if (!disposed && is_running && task) {
       // 有正在进行的任务，设置状态
       currentScanPath.value = task.path
       currentScanType.value = task.type
@@ -1988,6 +2004,7 @@ const shouldShowRebuildButton = (path: ScanPathConfig) => {
   return !!path.last_scanned_at
 }
 
+let disposed = false
 onMounted(async () => {
   // 从 URL 参数恢复状态（同步操作，先执行）
   const query = router.currentRoute.value.query
@@ -2060,55 +2077,26 @@ onMounted(async () => {
           }
         }
       })
-      // 仍异步补齐统计类请求。
-      loadFilteredTotal()
-      loadPhotoCounts()
-      loadCategoriesAndTags()
-      loadScanPaths()
-      loadAutoScanConfig()
-      checkOngoingScanTask()
-      void loadPathDerivedStatusWhenVisible()
-      return
+    } else {
+      resetContinuousState()
+      await loadContinuousPhotos()
     }
-    // 无快照或筛选不匹配：从第一批加载。
-    resetContinuousState()
-    statsReady.value = true
-    initialized.value = true
-    void loadContinuousPhotos()
-    loadFilteredTotal()
-    loadPhotoCounts()
-    loadCategoriesAndTags()
-    loadScanPaths()
-    loadAutoScanConfig()
-    checkOngoingScanTask()
-    void loadPathDerivedStatusWhenVisible()
-    return
+  } else {
+    await loadPhotos()
   }
 
-  // 分阶段加载：照片网格优先可用，统计类接口低优先级延后，避免首屏集中打满 SQLite 读负载。
-  //
-  // 第一阶段：照片列表（no_total=true，毫秒级）。网格可用前不等待任何统计。
-  await loadPhotos()
-
-  // 第二阶段：当前筛选条件 total、/photos/counts、分类、热门标签。
-  // 这些是“统计类”请求，与列表分离，低并发执行（不阻塞网格渲染）。
-  // 注意：不再用一个 Promise.all 同时等待所有统计请求。
-  loadFilteredTotal()
-  loadPhotoCounts()
-  loadCategoriesAndTags()
-
-  // 第三阶段：扫描路径配置与任务状态。路径配置本身很轻，但派生统计较重，
-  // 故先加载路径配置让路径表可用，派生状态按折叠态延后到第四阶段。
-  loadScanPaths()
-  loadAutoScanConfig()
-  checkOngoingScanTask()
-
   initialized.value = true
+  await nextTick()
+  if (disposed) return
+  await Promise.all([loadPhotoCounts(), loadFilteredTotal()])
   statsReady.value = true
-
-  // 第四阶段：仅当扫描路径展开时，低优先级加载路径照片数与派生状态。
-  // loadScanPaths 内部已会触发 loadPathDerivedStatusWhenVisible，此处兜底确保展开态补齐。
-  void loadPathDerivedStatusWhenVisible()
+  if (disposed) return
+  await loadCategoriesAndTags()
+  if (disposed) return
+  await loadScanPaths(false)
+  if (disposed) return
+  await Promise.allSettled([loadAutoScanConfig(), checkOngoingScanTask()])
+  if (!disposed) await loadPathDerivedStatusWhenVisible()
 })
 
 // 将当前状态同步到 URL（不触发路由跳转）
@@ -2151,6 +2139,7 @@ const syncStateToURL = () => {
 }
 
 onBeforeUnmount(() => {
+  disposed = true
   if (scanProgressTimer) {
     clearInterval(scanProgressTimer)
     scanProgressTimer = null

@@ -28,6 +28,10 @@ type stubPhotoRepo struct {
 	getTopScoredCandidatesFunc func(minBeauty, minMemory int, excludeIDs []uint, limit int) ([]*model.Photo, error)
 }
 
+func (r *stubPhotoRepo) GetThumbnailPhoto(ctx context.Context, id uint) (*model.Photo, time.Duration, error) {
+	return nil, 0, nil
+}
+
 func (r *stubPhotoRepo) Create(photo *model.Photo) error                           { return nil }
 func (r *stubPhotoRepo) Update(photo *model.Photo) error                           { return nil }
 func (r *stubPhotoRepo) UpdateFields(id uint, fields map[string]interface{}) error { return nil }
@@ -97,7 +101,7 @@ func (r *stubPhotoRepo) CountByPathPrefix(prefix string) (int64, error)         
 func (r *stubPhotoRepo) GetDerivedStatusByPathPrefix(prefix string) (*model.PathDerivedStatus, error) {
 	return &model.PathDerivedStatus{}, nil
 }
-func (r *stubPhotoRepo) CountByStatus() (*model.PhotoCountsResponse, error) {
+func (r *stubPhotoRepo) CountByStatus(_ []string) (*model.PhotoCountsResponse, error) {
 	return &model.PhotoCountsResponse{}, nil
 }
 func (r *stubPhotoRepo) GetDerivedStatusByPathPrefixes(prefixes []string) (map[string]*model.PathDerivedStatus, error) {

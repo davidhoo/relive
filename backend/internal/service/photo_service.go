@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -33,6 +34,7 @@ type PhotoService interface {
 	RunAutoScanCheck() error
 
 	// 查询
+	GetThumbnailPhoto(ctx context.Context, id uint) (*model.Photo, time.Duration, error)
 	GetPhotoByID(id uint) (*model.Photo, error)
 	GetPhotos(req *model.GetPhotosRequest) ([]*model.Photo, int64, error)
 	GetPhotosSummary(req *model.GetPhotosRequest) ([]*model.PhotoSummary, int64, error)
@@ -119,7 +121,7 @@ type photoService struct {
 
 	// 按状态计数缓存（/photos/counts：active/excluded 计数，全表聚合，NAS 上较慢）
 	photoStatusCountsCache   *photoCountsCacheEntry
-	photoStatusCountsCacheMu sync.RWMutex
+	photoStatusCountsCacheMu sync.Mutex
 }
 
 // filteredCountCacheTTL 筛选条件计数缓存存活时间。
@@ -139,6 +141,10 @@ type filteredCountEntry struct {
 type photoCountsCacheEntry struct {
 	counts *model.PhotoCountsResponse
 	at     time.Time
+}
+
+func (s *photoService) GetThumbnailPhoto(ctx context.Context, id uint) (*model.Photo, time.Duration, error) {
+	return s.repo.GetThumbnailPhoto(ctx, id)
 }
 
 func (s *photoService) SetPeopleService(peopleService PeopleService) {
@@ -542,24 +548,26 @@ func (s *photoService) CountByStatus() (*model.PhotoCountsResponse, error) {
 	// /photos/counts 为全表聚合查询，NAS 上明显偏慢。短期缓存 + 写入路径失效，
 	// 让照片管理页首屏阶段并发打开时复用同一份计数。
 	start := time.Now()
-	s.photoStatusCountsCacheMu.RLock()
+	s.photoStatusCountsCacheMu.Lock()
+	defer s.photoStatusCountsCacheMu.Unlock()
 	if s.photoStatusCountsCache != nil && time.Since(s.photoStatusCountsCache.at) < photoStatusCountsCacheTTL {
 		cached := *s.photoStatusCountsCache.counts
-		s.photoStatusCountsCacheMu.RUnlock()
 		logger.Infof("[photos/counts] cache=hit active=%d excluded=%d elapsed=%dms",
 			cached.ActiveCount, cached.ExcludedCount, time.Since(start).Milliseconds())
 		return &cached, nil
 	}
-	s.photoStatusCountsCacheMu.RUnlock()
 
-	counts, err := s.repo.CountByStatus()
+	paths, err := s.getEnabledScanPaths()
+	if err != nil {
+		logger.Warnf("Failed to get enabled scan paths: %v", err)
+		paths = nil
+	}
+	counts, err := s.repo.CountByStatus(paths)
 	if err != nil {
 		return nil, err
 	}
 
-	s.photoStatusCountsCacheMu.Lock()
 	s.photoStatusCountsCache = &photoCountsCacheEntry{counts: counts, at: time.Now()}
-	s.photoStatusCountsCacheMu.Unlock()
 
 	logger.Infof("[photos/counts] cache=miss active=%d excluded=%d elapsed=%dms",
 		counts.ActiveCount, counts.ExcludedCount, time.Since(start).Milliseconds())

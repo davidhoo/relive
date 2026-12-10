@@ -13,7 +13,7 @@ export const usePhotoStore = defineStore('photo', () => {
   const totalTagCount = ref(0)
   const tagsLoadedAt = ref(0)
 
-  const photoCounts = ref({ active: 0, excluded: 0 })
+  const photoCounts = ref({ active: 0, excluded: 0, visibleActive: undefined as number | undefined, visibleExcluded: undefined as number | undefined })
   const photoCountsLoadedAt = ref(0)
 
   const scanPaths = ref<ScanPathConfig[]>([])
@@ -38,15 +38,28 @@ export const usePhotoStore = defineStore('photo', () => {
     tagsLoadedAt.value = Date.now()
   }
 
+  let countsRequest: Promise<void> | undefined
   const fetchPhotoCounts = async (force = false) => {
     if (!force && Date.now() - photoCountsLoadedAt.value < STALE_MS) return
-    const res = await photoApi.getCounts()
-    const data = res.data?.data
-    photoCounts.value = {
-      active: data?.active_count || 0,
-      excluded: data?.excluded_count || 0,
+    if (!force && countsRequest) return countsRequest
+    const request = photoApi.getCounts().then(res => {
+      if (countsRequest !== request) return
+      const data = res.data.data
+      if (!data) throw new Error('照片统计响应为空')
+      photoCounts.value = {
+        active: data.active_count,
+        excluded: data.excluded_count,
+        visibleActive: data.visible_active_count,
+        visibleExcluded: data.visible_excluded_count,
+      }
+      photoCountsLoadedAt.value = Date.now()
+    })
+    countsRequest = request
+    try {
+      await request
+    } finally {
+      if (countsRequest === request) countsRequest = undefined
     }
-    photoCountsLoadedAt.value = Date.now()
   }
 
   const fetchScanPaths = async (force = false) => {
@@ -65,6 +78,7 @@ export const usePhotoStore = defineStore('photo', () => {
   const invalidateAll = () => {
     categoriesLoadedAt.value = 0
     tagsLoadedAt.value = 0
+    countsRequest = undefined
     photoCountsLoadedAt.value = 0
     scanPathsLoadedAt.value = 0
     autoScanConfigLoadedAt.value = 0

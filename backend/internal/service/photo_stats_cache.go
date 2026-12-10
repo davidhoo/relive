@@ -22,9 +22,11 @@ type photoStatsSnapshot struct {
 // /system/stats 与 /ai/progress（lite 模式）复用同一份缓存，避免 Dashboard 并发打开时
 // 重复对照片表执行全量 COUNT 统计。
 type photoStatsCache struct {
-	mu       sync.RWMutex
-	snapshot *photoStatsSnapshot
-	ttl      time.Duration
+	mu         sync.RWMutex
+	refreshing bool
+	retryAfter time.Time
+	snapshot   *photoStatsSnapshot
+	ttl        time.Duration
 }
 
 // sharedPhotoStatsCache 进程级共享实例。
@@ -34,41 +36,44 @@ var sharedPhotoStatsCache = &photoStatsCache{ttl: photoStatsCacheTTL}
 // load 由调用方提供（systemService 使用 db 聚合查询，aiService 使用 photoRepo.GetPhotoStats），
 // 两者产出语义相同的快照，因此无论谁填充缓存，另一方读取均正确。
 func (c *photoStatsCache) get(load func() (photoStatsSnapshot, error)) (*photoStatsSnapshot, error) {
-	c.mu.RLock()
-	if c.snapshot != nil && time.Since(c.snapshot.fetchedAt) < c.ttl {
-		snap := *c.snapshot
-		c.mu.RUnlock()
-		return &snap, nil
-	}
-	c.mu.RUnlock()
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	// double-check：等待写锁期间可能已被其他 goroutine 填充
-	if c.snapshot != nil && time.Since(c.snapshot.fetchedAt) < c.ttl {
-		snap := *c.snapshot
-		return &snap, nil
-	}
-
-	snap, err := load()
-	if err != nil {
-		// 加载失败时返回过期快照（若有），避免单次查询失败放大到所有调用方
-		if c.snapshot != nil {
-			stale := *c.snapshot
-			return &stale, nil
+	if c.snapshot == nil {
+		snap, err := load()
+		if err != nil {
+			return nil, err
 		}
-		return nil, err
+		snap.fetchedAt = time.Now()
+		c.snapshot = &snap
+	} else if !c.refreshing && time.Since(c.snapshot.fetchedAt) >= c.ttl && time.Now().After(c.retryAfter) {
+		c.refreshing = true
+		go c.refresh(c.snapshot, load)
+	}
+	out := *c.snapshot
+	return &out, nil
+}
+
+func (c *photoStatsCache) refresh(previous *photoStatsSnapshot, load func() (photoStatsSnapshot, error)) {
+	snap, err := load()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refreshing = false
+	if c.snapshot != previous {
+		return // A write invalidated the snapshot while the query was running.
+	}
+	if err != nil {
+		c.retryAfter = time.Now().Add(c.ttl)
+		return
 	}
 	snap.fetchedAt = time.Now()
 	c.snapshot = &snap
-	out := *c.snapshot
-	return &out, nil
 }
 
 // invalidate 清除缓存。
 func (c *photoStatsCache) invalidate() {
 	c.mu.Lock()
 	c.snapshot = nil
+	c.retryAfter = time.Time{}
 	c.mu.Unlock()
 }
 

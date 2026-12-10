@@ -56,6 +56,7 @@ type PhotoRepository interface {
 	// DeleteTx 在已有事务内删除照片（用于跨表原子删除）
 	DeleteTx(tx *gorm.DB, id uint) error
 	GetByID(id uint) (*model.Photo, error)
+	GetThumbnailPhoto(ctx context.Context, id uint) (*model.Photo, time.Duration, error)
 	GetByFilePath(filePath string) (*model.Photo, error)
 	GetByFileHash(fileHash string) (*model.Photo, error)
 	Exists(id uint) (bool, error)
@@ -123,7 +124,7 @@ type PhotoRepository interface {
 	GetDerivedStatusByPathPrefix(prefix string) (*model.PathDerivedStatus, error)
 
 	// 按状态计数
-	CountByStatus() (*model.PhotoCountsResponse, error)
+	CountByStatus(enabledPaths []string) (*model.PhotoCountsResponse, error)
 
 	// 批量路径派生状态
 	GetDerivedStatusByPathPrefixes(prefixes []string) (map[string]*model.PathDerivedStatus, error)
@@ -197,6 +198,21 @@ func (r *photoRepository) GetByID(id uint) (*model.Photo, error) {
 	return &photo, nil
 }
 
+// GetThumbnailPhoto retrieves only file-serving fields and measures connection acquisition.
+func (r *photoRepository) GetThumbnailPhoto(ctx context.Context, id uint) (*model.Photo, time.Duration, error) {
+	start := time.Now()
+	var acquired time.Time
+	var photo model.Photo
+	err := r.db.WithContext(ctx).Connection(func(tx *gorm.DB) error {
+		acquired = time.Now()
+		return tx.Select("id", "file_path", "thumbnail_path", "manual_rotation").First(&photo, id).Error
+	})
+	if acquired.IsZero() {
+		return nil, time.Since(start), err
+	}
+	return &photo, acquired.Sub(start), err
+}
+
 // GetByFilePath 根据文件路径获取照片
 func (r *photoRepository) GetByFilePath(filePath string) (*model.Photo, error) {
 	var photo model.Photo
@@ -244,20 +260,8 @@ func (r *photoRepository) applyPhotoFilters(query *gorm.DB, analyzed *bool, hasT
 	}
 
 	// 筛选启用的路径
-	if enabledPaths != nil {
-		var pathConditions []string
-		var pathValues []interface{}
-		for _, path := range enabledPaths {
-			condition, values := buildPathPrefixCondition(path)
-			if condition == "" {
-				continue
-			}
-			pathConditions = append(pathConditions, condition)
-			pathValues = append(pathValues, values...)
-		}
-		if len(pathConditions) > 0 {
-			query = query.Where(strings.Join(pathConditions, " OR "), pathValues...)
-		}
+	if condition, args := enabledPathCondition(enabledPaths); condition != "" {
+		query = query.Where(condition, args...)
 	}
 
 	if analyzed != nil {
@@ -569,6 +573,19 @@ func normalizePathPrefix(prefix string) string {
 	}
 
 	return cleaned
+}
+
+func enabledPathCondition(paths []string) (string, []interface{}) {
+	var conditions []string
+	var args []interface{}
+	for _, path := range paths {
+		clause, values := buildPathPrefixCondition(path)
+		if clause != "" {
+			conditions = append(conditions, clause)
+			args = append(args, values...)
+		}
+	}
+	return strings.Join(conditions, " OR "), args
 }
 
 func buildPathPrefixCondition(prefix string) (string, []interface{}) {
@@ -1287,15 +1304,28 @@ func (r *photoRepository) UpdateManualRotation(id uint, rotation int) error {
 }
 
 // CountByStatus 按状态统计照片数量（单条 SQL）
-func (r *photoRepository) CountByStatus() (*model.PhotoCountsResponse, error) {
-	var result model.PhotoCountsResponse
-	err := r.db.Model(&model.Photo{}).
-		Select(`
-			SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_count,
-			SUM(CASE WHEN status = 'excluded' THEN 1 ELSE 0 END) as excluded_count
-		`).
-		Scan(&result).Error
-	return &result, err
+func (r *photoRepository) CountByStatus(enabledPaths []string) (*model.PhotoCountsResponse, error) {
+	condition, args := enabledPathCondition(enabledPaths)
+	visible := "COUNT(*)"
+	if condition != "" {
+		visible = "COUNT(CASE WHEN " + condition + " THEN 1 END)"
+	}
+	var rows []struct {
+		Status         string
+		Total, Visible int64
+	}
+	err := r.db.Model(&model.Photo{}).Select("status, COUNT(*) as total, "+visible+" as visible", args...).
+		Group("status").Scan(&rows).Error
+	var counts model.PhotoCountsResponse
+	for _, row := range rows {
+		switch row.Status {
+		case model.PhotoStatusActive:
+			counts.ActiveCount, counts.VisibleActiveCount = row.Total, row.Visible
+		case model.PhotoStatusExcluded:
+			counts.ExcludedCount, counts.VisibleExcludedCount = row.Total, row.Visible
+		}
+	}
+	return &counts, err
 }
 
 // GetDerivedStatusByPathPrefixes 批量按路径前缀统计派生状态（单条 SQL）

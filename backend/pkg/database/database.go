@@ -247,8 +247,22 @@ func AutoMigrate(db *gorm.DB) error {
 		return err
 	}
 
+	if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_people_list_order ON people(hidden, " + model.PersonListOrder + ")").Error; err != nil {
+		return fmt.Errorf("create people list index: %w", err)
+	}
+
 	if err := migratePhotoStatusColumn(db); err != nil {
 		return err
+	}
+
+	// Cover the dashboard aggregate and path-scoped counts without reading wide photo records.
+	for _, query := range []string{
+		"CREATE INDEX IF NOT EXISTS idx_photos_status_ai_size ON photos(status, deleted_at, ai_analyzed, file_size)",
+		"CREATE INDEX IF NOT EXISTS idx_photos_status_path ON photos(deleted_at, status, file_path)",
+	} {
+		if err := db.Exec(query).Error; err != nil {
+			return fmt.Errorf("create photo statistics index: %w", err)
+		}
 	}
 
 	if err := cleanupObsoleteDeviceColumns(db); err != nil {

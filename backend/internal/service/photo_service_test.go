@@ -1091,3 +1091,26 @@ func TestPhotoService_DeletePhoto_IdentityProfileDirty(t *testing.T) {
 	assert.Equal(t, model.PersonIdentityProfileStatusDirty, profile.Status)
 	assert.Equal(t, "photo_deleted", profile.DirtyReason)
 }
+
+func TestPhotoCountsRespectEnabledPathsAndSoftDeletion(t *testing.T) {
+	svc, repo := newPhotoServiceForList(t)
+	for i, path := range []string{"/album/a.jpg", "/album/nested/b.jpg", "/album-copy/c.jpg", "/album/trash.jpg", "/album/gone.jpg"} {
+		photo := &model.Photo{FilePath: path, FileHash: fmt.Sprint(i)}
+		if i == 3 {
+			photo.Status = model.PhotoStatusExcluded
+		}
+		require.NoError(t, repo.Create(photo))
+		if i == 4 {
+			require.NoError(t, svc.db.Delete(photo).Error)
+		}
+	}
+	require.NoError(t, svc.configService.Set("photos.scan_paths", `{"paths":[{"path":"/album","enabled":true},{"path":"/album/nested","enabled":true}]}`))
+	counts, err := svc.CountByStatus()
+	require.NoError(t, err)
+	require.Equal(t, model.PhotoCountsResponse{ActiveCount: 3, ExcludedCount: 1, VisibleActiveCount: 2, VisibleExcludedCount: 1}, *counts)
+	require.NoError(t, svc.configService.Set("photos.scan_paths", `{"paths":[]}`))
+	svc.InvalidateScanPathsCache()
+	counts, err = svc.CountByStatus()
+	require.NoError(t, err)
+	require.EqualValues(t, 3, counts.VisibleActiveCount)
+}

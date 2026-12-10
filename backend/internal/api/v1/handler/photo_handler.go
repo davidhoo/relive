@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/davidhoo/relive/internal/middleware"
 	"github.com/davidhoo/relive/internal/model"
 	"github.com/davidhoo/relive/internal/repository"
 	"github.com/davidhoo/relive/internal/service"
@@ -919,7 +920,22 @@ func (h *PhotoHandler) GetPhotoThumbnail(c *gin.Context) {
 	}
 
 	// 查询照片
-	photo, err := h.photoService.GetPhotoByID(uint(id))
+	started := time.Now()
+	var auth time.Duration
+	if requestStart := c.GetTime(middleware.ContextThumbnailStartedKey); !requestStart.IsZero() {
+		auth = started.Sub(requestStart)
+	}
+	photo, wait, err := h.photoService.GetThumbnailPhoto(c.Request.Context(), uint(id))
+	lookup := time.Since(started)
+	var check, enqueue, send time.Duration
+	result := "lookup_error"
+	defer func() {
+		elapsed := auth + time.Since(started)
+		if elapsed >= 250*time.Millisecond || result == "original" {
+			logger.Infof("[thumbnail] id=%d result=%s auth=%s db_acquire=%s db_query=%s validate=%s enqueue=%s serve_file=%s bytes=%d elapsed=%s",
+				id, result, auth, wait, lookup-wait, check, enqueue, send, c.Writer.Size(), elapsed)
+		}
+	}()
 	if err != nil {
 		logger.Errorf("Get photo by ID failed: %v", err)
 		c.JSON(http.StatusNotFound, model.Response{
@@ -933,6 +949,7 @@ func (h *PhotoHandler) GetPhotoThumbnail(c *gin.Context) {
 	}
 
 	// 如果有预生成的缩略图，直接返回
+	checkStart := time.Now()
 	if photo.ThumbnailPath != "" {
 		thumbnailFullPath := filepath.Join(h.cfg.Photos.ThumbnailPath, photo.ThumbnailPath)
 		if _, err := os.Stat(thumbnailFullPath); err == nil {
@@ -942,22 +959,32 @@ func (h *PhotoHandler) GetPhotoThumbnail(c *gin.Context) {
 				// private 防止共享缓存泄露受保护图片。
 				c.Header("Content-Type", "image/jpeg")
 				c.Header("Cache-Control", "private, max-age=31536000, immutable")
+				check = time.Since(checkStart)
+				result = "thumbnail"
+				sendStart := time.Now()
 				c.File(thumbnailFullPath)
+				send = time.Since(sendStart)
 				return
 			}
 		}
 		logger.Warnf("Thumbnail file unavailable or stale: %s, enqueue passive generation", thumbnailFullPath)
 	}
 
+	check = time.Since(checkStart)
 	if h.thumbnailService != nil {
+		enqueueStart := time.Now()
 		if err := h.thumbnailService.EnqueuePhoto(photo.ID, model.ThumbnailJobSourcePassive, 100, false); err != nil {
 			logger.Warnf("Passive thumbnail enqueue failed for photo %d: %v", photo.ID, err)
 		}
+		enqueue = time.Since(enqueueStart)
 	}
 
 	// 没有缩略图或缩略图不存在，返回原图。此时内容仍可能变化，使用 no-cache。
 	c.Header("Cache-Control", "no-cache")
+	result = "original"
+	sendStart := time.Now()
 	c.File(photo.FilePath)
+	send = time.Since(sendStart)
 }
 
 func (h *PhotoHandler) generateFramePreviewFile(photo *model.Photo, targetWidth, targetHeight int) (string, error) {

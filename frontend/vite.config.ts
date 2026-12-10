@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { readFileSync } from 'fs'
+import { gzipSync } from 'node:zlib'
+import { readFile, writeFile } from 'node:fs/promises'
 
 let appVersion = 'dev'
 try {
@@ -12,7 +14,22 @@ try {
 }
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      name: 'precompress-assets',
+      apply: 'build',
+      enforce: 'post',
+      async writeBundle({ dir }, bundle) {
+        if (!dir) return
+        for (const name of Object.keys(bundle)) {
+          if (!/\.(js|css)$/.test(name)) continue
+          const path = resolve(dir, name)
+          await writeFile(path + '.gz', gzipSync(await readFile(path)))
+        }
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

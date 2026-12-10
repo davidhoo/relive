@@ -179,11 +179,9 @@ func (r *personRepository) ListPeople(opts ListPeopleOptions) ([]*model.Person, 
 		return nil, 0, err
 	}
 
-	orderBy := "CASE category WHEN 'family' THEN 0 WHEN 'friend' THEN 1 WHEN 'acquaintance' THEN 2 WHEN 'stranger' THEN 3 ELSE 4 END, photo_count DESC, face_count DESC, id ASC"
-
 	var people []*model.Person
 	offset := (opts.Page - 1) * opts.PageSize
-	err := q.Order(orderBy).Offset(offset).Limit(opts.PageSize).Find(&people).Error
+	err := q.Order(model.PersonListOrder).Offset(offset).Limit(opts.PageSize).Find(&people).Error
 	return people, total, err
 }
 
