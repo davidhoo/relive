@@ -1,7 +1,40 @@
 <template>
   <div class="photos-page">
-    <!-- 扫描路径列表 -->
-    <el-card shadow="never" class="scan-paths-card animate-fade-in" :class="{ 'is-collapsed': scanPathsCollapsed }" v-loading="scanPathLoading">
+    <!-- 顶部视图切换栏：照片列表 | 回收站 | 扫描路径 -->
+    <div class="photos-view-bar">
+      <div class="photos-view-tabs" role="tablist">
+        <button
+          type="button"
+          class="view-tab-btn"
+          :class="{ active: activeViewTab === 'photos' }"
+          @click="switchViewTab('photos')"
+        >
+          照片列表
+        </button>
+        <button
+          type="button"
+          class="view-tab-btn"
+          :class="{ active: activeViewTab === 'recycle' }"
+          @click="switchViewTab('recycle')"
+        >
+          回收站<span v-if="excludedCount > 0" class="view-tab-badge">{{ excludedCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="view-tab-btn"
+          :class="{ active: activeViewTab === 'paths' }"
+          @click="switchViewTab('paths')"
+        >
+          扫描路径<span class="view-tab-badge">{{ scanPaths.length }}</span>
+        </button>
+      </div>
+      <el-button size="small" plain @click="router.push('/tasks?tab=thumbnails')">
+        后台任务中心
+      </el-button>
+    </div>
+
+    <!-- 扫描路径管理（独立视图 Tab） -->
+    <el-card v-if="activeViewTab === 'paths'" shadow="never" class="scan-paths-card animate-fade-in" v-loading="scanPathLoading">
       <template #header>
         <SectionHeader :icon="FolderOpened" :title="`扫描路径 (${scanPaths.length})`">
         <template #actions>
@@ -38,24 +71,20 @@
               @click="handleCleanup"
               class="cleanup-btn"
               title="清理数据库中所有文件已不存在的照片记录"
-              v-show="!scanPathsCollapsed"
             >
               <el-icon><Delete /></el-icon>
               清理
             </el-button>
-            <el-button type="primary" size="small" @click="handleAddPath" class="manage-btn" v-show="!scanPathsCollapsed">
+            <el-button type="primary" size="small" @click="handleAddPath" class="manage-btn">
               <el-icon><Plus /></el-icon>
               添加路径
-            </el-button>
-            <el-button text size="small" @click="toggleScanPaths" class="collapse-btn">
-              <el-icon :class="{ 'is-collapsed': scanPathsCollapsed }"><ArrowUp /></el-icon>
             </el-button>
           </div>
         </template>
       </SectionHeader>
       </template>
 
-      <div v-show="!scanPathsCollapsed">
+      <div>
       <el-table
         :data="scanPaths"
         class="full-width-table scan-path-table"
@@ -228,21 +257,6 @@
         </el-table-column>
       </el-table>
 
-      <!-- 回收站（虚拟路径） -->
-      <div
-        v-if="excludedCount > 0"
-        class="recycle-bin-row"
-        :class="{ active: filterStatus === 'excluded' }"
-        @click="handleRecycleBinClick"
-      >
-        <div class="recycle-bin-cell name">
-          <el-icon class="path-icon" style="color: var(--el-color-danger)"><Delete /></el-icon>
-          <span class="path-name">回收站</span>
-        </div>
-        <div class="recycle-bin-cell path">已排除的照片</div>
-        <div class="recycle-bin-cell count">{{ excludedCount }}</div>
-      </div>
-
       <el-empty v-if="scanPaths.length === 0 && !scanPathLoading" description="暂无扫描路径" :image-size="80">
         <el-button type="primary" @click="handleAddPath">
           <el-icon><Plus /></el-icon>
@@ -252,10 +266,10 @@
       </div>
     </el-card>
 
-    <!-- 照片列表 -->
-    <el-card shadow="never" class="photos-grid-card animate-fade-in" v-loading="activeListLoading">
+    <!-- 照片列表（含常规照片列表与回收站视图） -->
+    <el-card v-if="activeViewTab !== 'paths'" shadow="never" class="photos-grid-card animate-fade-in" v-loading="activeListLoading">
       <template #header>
-        <SectionHeader :icon="Picture" :title="`照片列表（共 ${total} 张）`">
+        <SectionHeader :icon="Picture" :title="activeViewTab === 'recycle' ? `回收站 · 已排除照片（共 ${total} 张）` : `照片列表（共 ${total} 张）`">
         <template #actions>
           <div class="photos-list-actions">
             <el-radio-group v-model="filterAnalyzed" @change="handleSearch" size="default" class="filter-group">
@@ -281,6 +295,12 @@
         </template>
       </SectionHeader>
       </template>
+
+      <!-- 回收站上下文提示条 -->
+      <div v-if="activeViewTab === 'recycle'" class="recycle-context-banner">
+        <span>当前处于<strong>回收站</strong>视图：已排除的照片不会参与事件聚类与每日展示，勾选后可通过悬浮工具栏恢复。</span>
+        <el-button size="small" plain @click="switchViewTab('photos')">返回照片列表</el-button>
+      </div>
 
       <!-- 空状态：系统中没有照片（连续浏览错误态交由哨兵处理，此处排除） -->
       <el-empty v-if="!activeList.length && !activeListLoading && !activeListError && statsReady && systemTotal === 0" description="暂无照片" :image-size="120">
@@ -639,9 +659,11 @@ const filterAnalyzed = ref('')
 const filterThumbnail = ref('')
 const filterGPS = ref('')
 const filterStatus = ref('') // '': active(默认), 'excluded': 回收站
+type PhotoViewTab = 'photos' | 'recycle' | 'paths'
+const activeViewTab = ref<PhotoViewTab>('photos')
 const scanPaths = computed(() => photoStore.scanPaths)
 const scanPathLoading = ref(false)
-const scanPathsCollapsed = ref(localStorage.getItem('photos_scanPaths_collapsed') === 'true')
+const scanPathsCollapsed = computed(() => activeViewTab.value !== 'paths')
 const scanningPathId = ref<string>('')
 const rebuildingPathId = ref<string>('')
 const peopleRescanningPathId = ref<string>('')
@@ -1389,6 +1411,7 @@ const resetSearch = () => {
   filterThumbnail.value = ''
   filterGPS.value = ''
   filterStatus.value = ''
+  activeViewTab.value = 'photos'
   currentPage.value = 1
   lastSelectedIndex.value = -1
   syncStateToURL()
@@ -1639,18 +1662,44 @@ const handleTagClick = (value: string) => {
   }
 }
 
-// 折叠/展开扫描路径
-const toggleScanPaths = () => {
-  scanPathsCollapsed.value = !scanPathsCollapsed.value
-  localStorage.setItem('photos_scanPaths_collapsed', String(scanPathsCollapsed.value))
-  if (!scanPathsCollapsed.value) {
+// 切换顶部视图 Tab：照片列表 | 回收站 | 扫描路径
+const switchViewTab = (tab: PhotoViewTab) => {
+  if (activeViewTab.value === tab) return
+  activeViewTab.value = tab
+  selectedPhotos.value = new Set()
+  lastSelectedIndex.value = -1
+
+  if (tab === 'paths') {
+    syncStateToURL()
     void loadPathDerivedStatusWhenVisible()
+    return
+  }
+
+  const nextStatus = tab === 'recycle' ? 'excluded' : ''
+  if (filterStatus.value !== nextStatus) {
+    filterStatus.value = nextStatus
+    if (tab === 'recycle') {
+      searchQuery.value = ''
+      filterCategory.value = ''
+      filterTag.value = ''
+    }
+    currentPage.value = 1
+    syncStateToURL()
+    if (browseMode.value === 'continuous') {
+      refreshContinuousList()
+      loadFilteredTotal()
+    } else {
+      loadPhotos()
+      loadFilteredTotal()
+    }
+  } else {
+    syncStateToURL()
   }
 }
 
-// 点击路径名称搜索
+// 点击路径名称搜索：自动切换回照片列表视图并按路径过滤
 const handlePathClick = (row: ScanPathConfig) => {
-  // 退出回收站模式
+  activeViewTab.value = 'photos'
   filterStatus.value = ''
   if (searchQuery.value === row.path) {
     searchQuery.value = ''
@@ -1669,25 +1718,7 @@ const handlePathClick = (row: ScanPathConfig) => {
 }
 
 const handleRecycleBinClick = () => {
-  if (filterStatus.value === 'excluded') {
-    // 已经在回收站模式，退出
-    filterStatus.value = ''
-  } else {
-    filterStatus.value = 'excluded'
-    searchQuery.value = ''
-    filterCategory.value = ''
-    filterTag.value = ''
-  }
-  currentPage.value = 1
-  lastSelectedIndex.value = -1
-  syncStateToURL()
-  if (browseMode.value === 'continuous') {
-    refreshContinuousList()
-    loadFilteredTotal()
-  } else {
-    loadPhotos()
-    loadFilteredTotal()
-  }
+  switchViewTab(filterStatus.value === 'excluded' ? 'photos' : 'recycle')
 }
 
 // 扫描指定路径
@@ -1934,6 +1965,12 @@ const gotoDetail = (photoId: number) => {
   if (filterTag.value) {
     query.tag = filterTag.value
   }
+  if (activeViewTab.value === 'paths') {
+    query.tab = 'paths'
+  } else if (activeViewTab.value === 'recycle') {
+    query.tab = 'recycle'
+    query.status = 'excluded'
+  }
 
   router.push({
     path: `/photos/${photoId}`,
@@ -2029,6 +2066,16 @@ onMounted(async () => {
   }
   if (query.status) {
     filterStatus.value = String(query.status)
+  }
+
+  // 根据 URL 恢复顶部视图 Tab
+  if (query.tab === 'paths') {
+    activeViewTab.value = 'paths'
+  } else if (query.tab === 'recycle' || filterStatus.value === 'excluded') {
+    activeViewTab.value = 'recycle'
+    filterStatus.value = 'excluded'
+  } else {
+    activeViewTab.value = 'photos'
   }
 
   // 恢复搜索关键词
@@ -2133,6 +2180,12 @@ const syncStateToURL = () => {
   if (filterTag.value) {
     query.tag = filterTag.value
   }
+  if (activeViewTab.value === 'paths') {
+    query.tab = 'paths'
+  } else if (activeViewTab.value === 'recycle') {
+    query.tab = 'recycle'
+    query.status = 'excluded'
+  }
 
   // 使用 replace 而不是 push，避免增加历史记录
   router.replace({ path: '/photos', query })
@@ -2174,6 +2227,78 @@ defineExpose({
   padding: var(--spacing-xl);
   background: var(--color-bg-primary);
   min-height: 100vh;
+}
+
+.photos-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--spacing-lg);
+}
+
+.photos-view-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+}
+
+.view-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.view-tab-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.view-tab-btn.active {
+  background: var(--color-primary);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(0, 184, 148, 0.2);
+}
+
+.view-tab-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.view-tab-btn.active .view-tab-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+.recycle-context-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #ad4e00;
+  font-size: 13px;
 }
 
 .text-gradient {

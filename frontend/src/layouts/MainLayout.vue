@@ -15,19 +15,23 @@
         :collapse-transition="false"
         class="sidebar-menu"
       >
-        <el-menu-item
-          v-for="route in menuRoutes"
-          :key="route.path"
-          :index="`/${route.path}`"
-          class="menu-item"
-        >
-          <el-icon v-if="route.meta?.icon" class="menu-icon">
-            <component :is="resolveMenuIcon(route.meta?.icon)" />
-          </el-icon>
-          <template #title>
-            <span class="menu-title">{{ route.meta?.title }}</span>
-          </template>
-        </el-menu-item>
+        <template v-for="(group, groupIndex) in menuGroups" :key="group.key">
+          <div v-if="!isCollapsed" class="menu-group-label">{{ group.label }}</div>
+          <div v-else-if="groupIndex > 0" class="menu-group-divider"></div>
+          <el-menu-item
+            v-for="route in group.items"
+            :key="route.path"
+            :index="`/${route.path}`"
+            class="menu-item"
+          >
+            <el-icon v-if="route.meta?.icon" class="menu-icon">
+              <component :is="resolveMenuIcon(route.meta?.icon)" />
+            </el-icon>
+            <template #title>
+              <span class="menu-title">{{ route.meta?.title }}</span>
+            </template>
+          </el-menu-item>
+        </template>
       </el-menu>
 
       <!-- 折叠按钮 -->
@@ -58,10 +62,12 @@
             </el-breadcrumb>
           </div>
           <div class="header-right">
-            <div class="status-badge">
-              <div class="status-indicator" :class="statusClass"></div>
-              <span class="status-text">{{ statusText }}</span>
-            </div>
+            <el-tooltip :content="healthTooltip" placement="bottom">
+              <div class="status-badge" @click="router.push('/dashboard')" role="button" tabindex="0">
+                <div class="status-indicator" :class="statusClass"></div>
+                <span class="status-text">{{ statusText }}</span>
+              </div>
+            </el-tooltip>
             <el-dropdown @command="handleCommand" class="user-dropdown">
               <span class="user-info">
                 <el-icon><User /></el-icon>
@@ -98,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import {
@@ -168,6 +174,12 @@ const activeMenu = computed(() => {
   if (path.startsWith('/events/')) {
     return '/events'
   }
+  if (path.startsWith('/tasks')) {
+    return '/tasks'
+  }
+  if (path.startsWith('/config')) {
+    return '/config'
+  }
   return path
 })
 
@@ -181,8 +193,30 @@ const menuRoutes = computed(() => {
   return mainRoute.children.filter(r => !r.meta?.hidden)
 })
 
+const groupOrder = [
+  { key: 'content', label: '内容与记忆' },
+  { key: 'display', label: '展示与设备' },
+  { key: 'system', label: '任务与系统' },
+] as const
+
+const menuGroups = computed(() => {
+  return groupOrder
+    .map(group => ({
+      key: group.key,
+      label: group.label,
+      items: menuRoutes.value.filter(r => (r.meta?.group || 'content') === group.key),
+    }))
+    .filter(group => group.items.length > 0)
+})
+
 // 系统健康状态
 const systemHealth = computed(() => systemStore.health)
+
+const healthTooltip = computed(() => {
+  if (!systemHealth.value) return '系统连接异常，点击前往仪表盘'
+  const ver = systemHealth.value.version ? `v${systemHealth.value.version}` : ''
+  return `${statusText.value}${ver ? ` · ${ver}` : ''}（点击查看仪表盘）`
+})
 
 // 状态样式类
 const statusClass = computed(() => {
@@ -228,6 +262,8 @@ const handleLogout = async () => {
   }
 }
 
+let healthTimer: number | null = null
+
 onMounted(() => {
   // 初始化折叠状态
   const saved = localStorage.getItem('sidebar-collapsed')
@@ -240,9 +276,16 @@ onMounted(() => {
   systemStore.fetchHealth()
 
   // 每30秒刷新一次健康状态
-  setInterval(() => {
+  healthTimer = window.setInterval(() => {
     systemStore.fetchHealth()
   }, 30000)
+})
+
+onBeforeUnmount(() => {
+  if (healthTimer) {
+    clearInterval(healthTimer)
+    healthTimer = null
+  }
 })
 </script>
 
@@ -315,12 +358,34 @@ onMounted(() => {
   border-right: none;
   background: transparent;
   padding: var(--spacing-md);
+  padding-bottom: 44px;
+}
+
+.menu-group-label {
+  padding: 10px 12px 6px;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-tertiary);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.menu-group-label:not(:first-child) {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.menu-group-divider {
+  height: 1px;
+  margin: 8px 10px;
+  background: var(--color-border);
 }
 
 .sidebar-menu :deep(.el-menu-item) {
-  height: 48px;
-  line-height: 48px;
-  margin-bottom: var(--spacing-sm);
+  height: 44px;
+  line-height: 44px;
+  margin-bottom: 4px;
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   transition: all var(--transition-base);
@@ -538,6 +603,7 @@ onMounted(() => {
   border-radius: var(--radius-full);
   transition: all var(--transition-base);
   border: 1px solid var(--color-border);
+  cursor: pointer;
 }
 
 .status-badge:hover {

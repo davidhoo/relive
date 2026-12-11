@@ -22,20 +22,25 @@ const routes: RouteRecordRaw[] = [
     component: MainLayout,
     redirect: '/dashboard',
     children: [
-      { path: 'dashboard', name: 'Dashboard', component: () => import('@/views/Dashboard/index.vue'), meta: { title: '仪表盘', icon: 'DataLine' } },
-      { path: 'photos', name: 'Photos', component: () => import('@/views/Photos/index.vue'), meta: { title: '照片管理', icon: 'Picture' } },
+      { path: 'dashboard', name: 'Dashboard', component: () => import('@/views/Dashboard/index.vue'), meta: { title: '仪表盘', icon: 'DataLine', group: 'content', groupTitle: '内容与记忆' } },
+      { path: 'photos', name: 'Photos', component: () => import('@/views/Photos/index.vue'), meta: { title: '照片管理', icon: 'Picture', group: 'content', groupTitle: '内容与记忆' } },
       { path: 'photos/:id', name: 'PhotoDetail', component: () => import('@/views/Photos/Detail.vue'), meta: { title: '照片详情', hidden: true } },
-      { path: 'people', name: 'People', component: () => import('@/views/People/index.vue'), meta: { title: '人物管理', icon: 'User' } },
+      { path: 'people', name: 'People', component: () => import('@/views/People/index.vue'), meta: { title: '人物管理', icon: 'User', group: 'content', groupTitle: '内容与记忆' } },
       { path: 'people/:id', name: 'PeopleDetail', component: () => import('@/views/People/Detail.vue'), meta: { title: '人物详情', hidden: true } },
-      { path: 'analysis', name: 'Analysis', component: () => import('@/views/Analysis/index.vue'), meta: { title: 'AI 分析', icon: 'MagicStick' } },
-      { path: 'thumbnails', name: 'Thumbnails', component: () => import('@/views/Thumbnails/index.vue'), meta: { title: '缩略图生成', icon: 'Files' } },
-      { path: 'geocode', name: 'Geocode', component: () => import('@/views/Geocode/index.vue'), meta: { title: 'GPS 位置解析', icon: 'Location' } },
-      { path: 'devices', name: 'Devices', component: () => import('@/views/Devices/index.vue'), meta: { title: '设备管理', icon: 'Monitor' } },
-      { path: 'display', name: 'Display', component: () => import('@/views/Display/index.vue'), meta: { title: '展示策略', icon: 'View' } },
-      { path: 'events', name: 'Events', component: () => import('@/views/Events/index.vue'), meta: { title: '事件浏览', icon: 'Collection' } },
+      { path: 'events', name: 'Events', component: () => import('@/views/Events/index.vue'), meta: { title: '事件浏览', icon: 'Collection', group: 'content', groupTitle: '内容与记忆' } },
       { path: 'events/:id', name: 'EventDetail', component: () => import('@/views/Events/Detail.vue'), meta: { title: '事件详情', hidden: true } },
-      { path: 'config', name: 'Config', component: () => import('@/views/Config/index.vue'), meta: { title: '配置管理', icon: 'Setting' } },
-      { path: 'system', name: 'System', component: () => import('@/views/System/index.vue'), meta: { title: '系统管理', icon: 'Cpu' } },
+
+      { path: 'display', name: 'Display', component: () => import('@/views/Display/index.vue'), meta: { title: '展示策略', icon: 'View', group: 'display', groupTitle: '展示与设备' } },
+      { path: 'devices', name: 'Devices', component: () => import('@/views/Devices/index.vue'), meta: { title: '设备管理', icon: 'Monitor', group: 'display', groupTitle: '展示与设备' } },
+
+      { path: 'tasks', name: 'Tasks', component: () => import('@/views/Tasks/index.vue'), meta: { title: '任务中心', icon: 'Cpu', group: 'system', groupTitle: '任务与系统' } },
+      { path: 'config', name: 'Config', component: () => import('@/views/Config/index.vue'), meta: { title: '配置与系统', icon: 'Setting', group: 'system', groupTitle: '任务与系统' } },
+
+      // 兼容旧路径重定向，避免书签或外部链接失效
+      { path: 'analysis', redirect: () => ({ path: '/tasks', query: { tab: 'ai' } }), meta: { hidden: true } },
+      { path: 'thumbnails', redirect: () => ({ path: '/tasks', query: { tab: 'thumbnails' } }), meta: { hidden: true } },
+      { path: 'geocode', redirect: () => ({ path: '/tasks', query: { tab: 'geocode' } }), meta: { hidden: true } },
+      { path: 'system', redirect: () => ({ path: '/config', query: { tab: 'danger' } }), meta: { hidden: true } },
     ],
   },
 ]

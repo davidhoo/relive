@@ -3,11 +3,27 @@ import type { Event } from '@/types/event'
 import type { Photo } from '@/types/photo'
 import type { ApiResponse, PagedResponse } from '@/types/api'
 
+export interface EventListParams {
+  search?: string
+  category?: string
+  scored_only?: boolean
+  sort_by?: string
+}
+
 export const eventApi = {
   // 获取事件列表
-  getList(page: number, pageSize: number) {
+  getList(page: number, pageSize: number, filters?: EventListParams) {
+    const params: Record<string, string | number | boolean> = {
+      page,
+      page_size: pageSize,
+    }
+    if (filters?.search?.trim()) params.search = filters.search.trim()
+    if (filters?.category) params.category = filters.category
+    if (filters?.scored_only) params.scored_only = true
+    if (filters?.sort_by && filters.sort_by !== 'start_time') params.sort_by = filters.sort_by
+
     return http.get<ApiResponse<PagedResponse<Event>>>('/events', {
-      params: { page, page_size: pageSize },
+      params,
     })
   },
 

@@ -3,16 +3,19 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/davidhoo/relive/internal/model"
 	"github.com/davidhoo/relive/internal/service"
 	"github.com/davidhoo/relive/pkg/logger"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // DeviceHandler 设备处理器
 type DeviceHandler struct {
 	deviceService service.DeviceService
+	db            *gorm.DB
 }
 
 // NewDeviceHandler 创建设备处理器
@@ -20,6 +23,11 @@ func NewDeviceHandler(deviceService service.DeviceService) *DeviceHandler {
 	return &DeviceHandler{
 		deviceService: deviceService,
 	}
+}
+
+// SetDB 注入数据库连接（用于查询设备展示历史等只读扩展）
+func (h *DeviceHandler) SetDB(db *gorm.DB) {
+	h.db = db
 }
 
 // CreateDevice 创建设备（管理员操作）
@@ -450,5 +458,149 @@ func (h *DeviceHandler) GetDeviceStats(c *gin.Context) {
 		Success: true,
 		Message: "Success",
 		Data:    stats,
+	})
+}
+
+// DeviceDisplayRecordItem 设备展示记录响应项
+type DeviceDisplayRecordItem struct {
+	ID              uint       `json:"id"`
+	PhotoID         uint       `json:"photo_id"`
+	DisplayedAt     time.Time  `json:"displayed_at"`
+	DisplayDuration int        `json:"display_duration"`
+	TriggerType     string     `json:"trigger_type"`
+	PhotoFileName   string     `json:"photo_file_name"`
+	PhotoCaption    string     `json:"photo_caption"`
+	PhotoLocation   string     `json:"photo_location"`
+	PhotoTakenAt    *time.Time `json:"photo_taken_at,omitempty"`
+}
+
+// GetDeviceDisplayRecords 获取指定设备的展示记录
+func (h *DeviceHandler) GetDeviceDisplayRecords(c *gin.Context) {
+	deviceID := c.Param("device_id")
+	if deviceID == "" {
+		c.JSON(http.StatusBadRequest, model.Response{
+			Success: false,
+			Error: &model.ErrorInfo{
+				Code:    "INVALID_REQUEST",
+				Message: "device_id is required",
+			},
+		})
+		return
+	}
+
+	device, err := h.deviceService.GetByDeviceID(deviceID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, model.Response{
+			Success: false,
+			Error: &model.ErrorInfo{
+				Code:    "NOT_FOUND",
+				Message: "Device not found",
+			},
+		})
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+
+	if h.db == nil {
+		c.JSON(http.StatusOK, model.Response{
+			Success: true,
+			Message: "Success",
+			Data: model.PagedResponse{
+				Items:      []DeviceDisplayRecordItem{},
+				Total:      0,
+				Page:       page,
+				PageSize:   pageSize,
+				TotalPages: 0,
+			},
+		})
+		return
+	}
+
+	var total int64
+	if err := h.db.Model(&model.DisplayRecord{}).Where("device_id = ?", device.ID).Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, model.Response{
+			Success: false,
+			Error: &model.ErrorInfo{
+				Code:    "QUERY_FAILED",
+				Message: "Failed to count display records",
+			},
+		})
+		return
+	}
+
+	var records []model.DisplayRecord
+	offset := (page - 1) * pageSize
+	if err := h.db.Where("device_id = ?", device.ID).
+		Order("displayed_at DESC").
+		Offset(offset).
+		Limit(pageSize).
+		Find(&records).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, model.Response{
+			Success: false,
+			Error: &model.ErrorInfo{
+				Code:    "QUERY_FAILED",
+				Message: "Failed to list display records",
+			},
+		})
+		return
+	}
+
+	photoIDs := make([]uint, 0, len(records))
+	for _, r := range records {
+		photoIDs = append(photoIDs, r.PhotoID)
+	}
+	photoMap := make(map[uint]model.Photo, len(photoIDs))
+	if len(photoIDs) > 0 {
+		var photos []model.Photo
+		if err := h.db.Select("id, file_name, caption, location, taken_at").
+			Where("id IN ?", photoIDs).
+			Find(&photos).Error; err == nil {
+			for _, p := range photos {
+				photoMap[p.ID] = p
+			}
+		}
+	}
+
+	items := make([]DeviceDisplayRecordItem, 0, len(records))
+	for _, r := range records {
+		item := DeviceDisplayRecordItem{
+			ID:              r.ID,
+			PhotoID:         r.PhotoID,
+			DisplayedAt:     r.DisplayedAt,
+			DisplayDuration: r.DisplayDuration,
+			TriggerType:     r.TriggerType,
+		}
+		if p, ok := photoMap[r.PhotoID]; ok {
+			item.PhotoFileName = p.FileName
+			item.PhotoCaption = p.Caption
+			item.PhotoLocation = p.Location
+			item.PhotoTakenAt = p.TakenAt
+		}
+		items = append(items, item)
+	}
+
+	totalPages := int(total) / pageSize
+	if int(total)%pageSize > 0 {
+		totalPages++
+	}
+
+	c.JSON(http.StatusOK, model.Response{
+		Success: true,
+		Message: "Success",
+		Data: model.PagedResponse{
+			Items:      items,
+			Total:      total,
+			Page:       page,
+			PageSize:   pageSize,
+			TotalPages: totalPages,
+		},
 	})
 }

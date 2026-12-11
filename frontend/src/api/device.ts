@@ -1,14 +1,18 @@
 import http from '@/utils/request'
-import type { Device, DeviceStats } from '@/types/device'
+import type { Device, DeviceDisplayRecordItem, DeviceStats } from '@/types/device'
 import type { ApiResponse, PagedResponse } from '@/types/api'
 
 export const deviceApi = {
-  getList(params?: { page?: number; page_size?: number }) {
+  getList(params?: { page?: number; page_size?: number; device_type?: string }) {
     return http.get<ApiResponse<PagedResponse<Device>>>('/devices', { params })
   },
 
   getById(deviceId: string) {
     return http.get<ApiResponse<Device>>(`/devices/${deviceId}`)
+  },
+
+  getDisplayRecords(deviceId: string, params?: { page?: number; page_size?: number }) {
+    return http.get<ApiResponse<PagedResponse<DeviceDisplayRecordItem>>>(`/devices/${deviceId}/display-records`, { params })
   },
 
   create(data: CreateDeviceRequest) {

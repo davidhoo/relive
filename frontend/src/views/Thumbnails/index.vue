@@ -1,5 +1,5 @@
 <template>
-  <div class="thumbnail-page">
+  <div class="thumbnail-page" :class="{ 'is-embedded': embedded }">
     <el-card shadow="never" class="section-card animate-fade-in">
       <template #header>
         <SectionHeader :icon="Picture" title="后台任务">
@@ -129,6 +129,10 @@ import SectionHeader from '@/components/SectionHeader.vue'
 import { thumbnailApi } from '@/api/thumbnail'
 import type { ThumbnailStats, ThumbnailTask } from '@/types/thumbnail'
 
+defineProps<{
+  embedded?: boolean
+}>()
+
 const task = ref<ThumbnailTask | null>(null)
 const stats = ref<ThumbnailStats>({ total: 0, pending: 0, queued: 0, processing: 0, completed: 0, failed: 0, cancelled: 0 })
 const starting = ref(false)
@@ -219,6 +223,9 @@ watch(backgroundLogs, async () => {
   flex-direction: column;
   gap: 20px;
   padding: var(--spacing-xl);
+}
+.thumbnail-page.is-embedded {
+  padding: 0;
 }
 .section-card {
   border-radius: 18px;

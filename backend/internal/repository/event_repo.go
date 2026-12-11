@@ -9,6 +9,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// EventListFilter 事件列表筛选排序条件
+type EventListFilter struct {
+	Search     string
+	Category   string
+	ScoredOnly bool
+	SortBy     string
+}
+
 // EventRepository 事件仓储接口
 type EventRepository interface {
 	Create(event *model.Event) error
@@ -16,6 +24,7 @@ type EventRepository interface {
 	Delete(id uint) error
 	GetByID(id uint) (*model.Event, error)
 	List(page, pageSize int) ([]*model.Event, int64, error)
+	ListFiltered(page, pageSize int, filter EventListFilter) ([]*model.Event, int64, error)
 	DeleteAll() error
 	GetByTimeRange(start, end time.Time) ([]*model.Event, error)
 	UpdateProfileFields(id uint, fields map[string]interface{}) error
@@ -61,15 +70,42 @@ func (r *eventRepository) GetByID(id uint) (*model.Event, error) {
 }
 
 func (r *eventRepository) List(page, pageSize int) ([]*model.Event, int64, error) {
+	return r.ListFiltered(page, pageSize, EventListFilter{})
+}
+
+func (r *eventRepository) ListFiltered(page, pageSize int, filter EventListFilter) ([]*model.Event, int64, error) {
 	var events []*model.Event
 	var total int64
 
-	if err := r.db.Model(&model.Event{}).Count(&total).Error; err != nil {
+	query := r.db.Model(&model.Event{})
+
+	if kw := strings.TrimSpace(filter.Search); kw != "" {
+		like := "%" + kw + "%"
+		query = query.Where("(location LIKE ? OR primary_tag LIKE ? OR primary_category LIKE ?)", like, like, like)
+	}
+	if cat := strings.TrimSpace(filter.Category); cat != "" {
+		query = query.Where("primary_category = ?", cat)
+	}
+	if filter.ScoredOnly {
+		query = query.Where("event_score > 0")
+	}
+
+	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
+	orderClause := "start_time DESC"
+	switch filter.SortBy {
+	case "event_score":
+		orderClause = "event_score DESC, start_time DESC"
+	case "photo_count":
+		orderClause = "photo_count DESC, start_time DESC"
+	case "display_count":
+		orderClause = "display_count DESC, start_time DESC"
+	}
+
 	offset := (page - 1) * pageSize
-	if err := r.db.Order("start_time DESC").Offset(offset).Limit(pageSize).Find(&events).Error; err != nil {
+	if err := query.Order(orderClause).Offset(offset).Limit(pageSize).Find(&events).Error; err != nil {
 		return nil, 0, err
 	}
 

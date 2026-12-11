@@ -1,387 +1,397 @@
 <template>
   <div class="display-page">
-    <el-card shadow="never">
-      <template #header>
-        <SectionHeader :icon="View" title="展示策略">
-          <template #actions>
-            <el-button type="primary" size="small" @click="handleSave" :loading="saving">保存配置</el-button>
-            <el-button size="small" @click="handleReset">重置</el-button>
-            <el-button size="small" @click="handlePreview" :loading="previewLoading">刷新预览</el-button>
-          </template>
-        </SectionHeader>
-      </template>
-
-      <el-form :model="form" label-width="150px" class="display-form">
-        <el-form-item label="展示策略">
-          <el-select v-model="form.algorithm" placeholder="请选择策略" class="full-width">
-            <el-option label="随机选择" value="random" />
-            <el-option label="往年今日" value="on_this_day" />
-            <el-option label="事件策展" value="event_curated" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item label="每日挑选数量">
-          <el-input-number
-            v-model="form.dailyCount"
-            :min="1"
-            :max="20"
-            :step="1"
-            class="input-number-width-lg"
-          />
-          <span class="help-text">每天为设备挑选展示的照片数量</span>
-        </el-form-item>
-
-        <el-form-item label="美学评分阈值">
-          <el-slider
-            v-model="form.minBeautyScore"
-            :min="0"
-            :max="100"
-            :step="5"
-            show-stops
-            show-input
-          />
-        </el-form-item>
-
-        <el-form-item label="回忆价值阈值">
-          <el-slider
-            v-model="form.minMemoryScore"
-            :min="0"
-            :max="100"
-            :step="5"
-            show-stops
-            show-input
-          />
-        </el-form-item>
-
-        <!-- 策展引擎参数（仅 event_curated 时显示） -->
-        <template v-if="form.algorithm === 'event_curated'">
-          <el-divider content-position="left">提名控制</el-divider>
-
-          <el-form-item label="时光隧道窗口">
-            <el-input-number
-              v-model="form.curationTimeTunnelDays"
-              :min="1"
-              :max="30"
-              :step="1"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">往年今日 ±N 天范围</span>
-          </el-form-item>
-
-          <el-form-item label="巅峰回忆提名数">
-            <el-input-number
-              v-model="form.curationTopEventsLimit"
-              :min="5"
-              :max="50"
-              :step="5"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">全库高分事件候选数量</span>
-          </el-form-item>
-
-          <el-form-item label="地理漂移提名数">
-            <el-input-number
-              v-model="form.curationGeoEventsLimit"
-              :min="3"
-              :max="30"
-              :step="1"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">距常驻地最远的事件候选数量</span>
-          </el-form-item>
-
-          <el-form-item label="遗珠美感阈值">
-            <el-slider
-              v-model="form.curationHiddenGemsMinBeauty"
-              :min="0"
-              :max="100"
-              :step="5"
-              show-stops
-              show-input
-            />
-          </el-form-item>
-
-          <el-form-item label="人物专题提名数">
-            <el-input-number
-              v-model="form.curationPeopleEventsLimit"
-              :min="3"
-              :max="30"
-              :step="1"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">含人物关键词事件候选数量</span>
-          </el-form-item>
-
-          <el-form-item label="季节专题提名数">
-            <el-input-number
-              v-model="form.curationSeasonEventsLimit"
-              :min="3"
-              :max="30"
-              :step="1"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">含当季关键词事件候选数量</span>
-          </el-form-item>
-
-          <el-divider content-position="left">评分修正</el-divider>
-
-          <el-form-item label="季节对齐加权">
-            <el-input-number
-              v-model="form.curationSeasonBoost"
-              :min="1.0"
-              :max="3.0"
-              :step="0.1"
-              :precision="1"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">拍摄月份与当前月份一致时的加权倍数</span>
-          </el-form-item>
-
-          <el-form-item label="新鲜度惩罚">
-            <el-input-number
-              v-model="form.curationFreshnessPenalty"
-              :min="0.01"
-              :max="1.0"
-              :step="0.05"
-              :precision="2"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">近期展示过的事件评分衰减系数（越小惩罚越重）</span>
-          </el-form-item>
-
-          <el-form-item label="人物偏好加分">
-            <el-input-number
-              v-model="form.curationPeopleBonus"
-              :min="0"
-              :max="50"
-              :step="5"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">包含人物的事件额外加分</span>
-          </el-form-item>
-
-          <el-form-item label="展示衰减因子">
-            <el-input-number
-              v-model="form.curationDisplayDecayFactor"
-              :min="0.01"
-              :max="1.0"
-              :step="0.05"
-              :precision="2"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">展示次数越多评分越低，公式: 1/(1+次数×因子)</span>
-          </el-form-item>
-
-          <el-form-item label="新鲜度窗口">
-            <el-input-number
-              v-model="form.curationFreshnessDays"
-              :min="7"
-              :max="90"
-              :step="7"
-              class="input-number-width-lg"
-            />
-            <span class="help-text">近 N 天内展示过的事件受新鲜度惩罚</span>
-          </el-form-item>
-
-          <el-divider content-position="left">事件聚类</el-divider>
-
-          <el-form-item label="聚类操作">
-            <el-button :loading="clusteringLoading" @click="handleStartClustering('incremental')">增量聚类</el-button>
-            <el-button :loading="clusteringLoading" type="danger" plain @click="handleStartClustering('rebuild')">全量重建</el-button>
-            <span class="help-text">照片扫描后会自动增量聚类；全量重建会删除所有事件重新聚类</span>
-          </el-form-item>
-
-          <div v-if="clusteringTask" class="clustering-status">
-            <el-tag :type="clusteringStatusType" effect="plain">{{ clusteringStatusText }}</el-tag>
-            <span v-if="clusteringTask.progress" class="help-text">
-              {{ clusteringTask.progress.processed_photos }}/{{ clusteringTask.progress.total_photos }} 照片，
-              {{ clusteringTask.progress.events_created }} 新建 / {{ clusteringTask.progress.events_updated }} 更新
-            </span>
-            <el-button v-if="clusteringTask.status === 'running'" size="small" text type="danger" @click="handleStopClustering">停止</el-button>
-          </div>
-        </template>
-
-      </el-form>
-
-      <div class="inline-note display-note">
-        根据不同算法，设备会从照片库中挑选当天最适合展示的照片。下方日历可直接预览指定日期的展示结果。
-      </div>
-    </el-card>
-
-    <div class="preview-layout">
-      <el-card shadow="never" class="calendar-card">
-        <template #header>
-          <SectionHeader :icon="Calendar" title="日期预览">
-            <template #actions>
-              <el-tag type="info" effect="plain">{{ previewDateLabel }}</el-tag>
-            </template>
-          </SectionHeader>
-        </template>
-
-        <el-calendar ref="previewCalendarRef" v-model="previewCalendarDate" class="preview-calendar">
-          <template #header>
-            <div class="calendar-nav">
-              <el-button text @click="selectCalendarDate('prev-month')">上月</el-button>
-              <el-button text @click="selectCalendarDate('today')">今天</el-button>
-              <el-button text @click="selectCalendarDate('next-month')">下月</el-button>
+    <el-tabs v-model="activeTab" class="display-tabs" @tab-change="handleTabChange">
+      <!-- Tab 1: 每日批次与预览（高频日常查看与重生成） -->
+      <el-tab-pane label="每日批次与预览" name="batch">
+        <div class="tab-stack">
+          <!-- 当前生效策略摘要 -->
+          <div class="strategy-summary-bar">
+            <div class="strategy-summary-tags">
+              <el-tag type="primary" effect="light">当前策略：{{ algorithmLabel }}</el-tag>
+              <el-tag type="info" effect="plain">每日 {{ form.dailyCount }} 张</el-tag>
+              <el-tag type="info" effect="plain">美学 ≥ {{ form.minBeautyScore }}</el-tag>
+              <el-tag type="info" effect="plain">回忆 ≥ {{ form.minMemoryScore }}</el-tag>
             </div>
-          </template>
-          <template #date-cell="{ data }">
-            <div
-              class="calendar-cell"
-              :class="{ 'is-preview-date': data.day === previewDateValue }"
-            >
-              <span class="calendar-day">{{ getCalendarDay(data.day) }}</span>
-            </div>
-          </template>
-        </el-calendar>
-      </el-card>
-
-      <el-card shadow="never" class="preview-card">
-        <template #header>
-          <SectionHeader :icon="Picture" title="策略预览">
-            <template #actions>
-              <div class="preview-tags">
-                <el-tag type="success">已找到 {{ previewPhotos.length }} / {{ form.dailyCount }} 张</el-tag>
-              </div>
-            </template>
-          </SectionHeader>
-        </template>
-
-        <el-alert
-          v-if="!previewSupported"
-          title="当前策略暂不支持预览。"
-          type="warning"
-          :closable="false"
-        />
-
-        <el-skeleton v-else-if="previewLoading" :rows="4" animated />
-
-        <el-empty
-          v-else-if="previewPhotos.length === 0"
-          :description="emptyPreviewText"
-        />
-
-        <div v-else class="preview-grid">
-          <div
-            v-for="photo in previewPhotos"
-            :key="photo.id"
-            class="preview-item"
-          >
-            <button
-              type="button"
-              class="preview-image-trigger"
-              @click="openFramePreview(photo)"
-            >
-              <img
-                class="preview-image"
-                :src="getPhotoFramePreviewUrl(photo.id, photo.updated_at)"
-                :alt="photo.caption || getFileName(photo.file_path)"
-              />
-            </button>
-            <div class="preview-meta">
-              <div class="preview-title">
-                {{ photo.caption || getFileName(photo.file_path) }}
-              </div>
-              <div class="preview-subtitle">
-                {{ formatPhotoDate(photo.taken_at) || '未知时间' }}
-                <span v-if="photo.location"> · {{ photo.location }}</span>
-              </div>
-              <div class="preview-score">
-                <span>回忆 {{ photo.memory_score ?? 0 }} / 美观 {{ photo.beauty_score ?? 0 }}</span>
-                <el-tag v-if="photo.curation_channel" size="small" :type="curationChannelType(photo.curation_channel)" effect="plain" class="curation-tag">{{ curationChannelLabel(photo.curation_channel) }}</el-tag>
-              </div>
+            <div class="strategy-summary-actions">
+              <el-button size="small" @click="handlePreview" :loading="previewLoading">刷新策略预览</el-button>
+              <el-button size="small" type="primary" plain @click="switchTab('config')">调整策略参数</el-button>
             </div>
           </div>
-        </div>
-      </el-card>
-    </div>
 
-
-    <el-card shadow="never" class="daily-batch-card">
-      <template #header>
-        <SectionHeader :icon="Files" title="今日批次">
-          <template #actions>
-            <div class="header-actions-row">
-              <el-button @click="loadDailyBatch" :loading="batchLoading">刷新</el-button>
-              <el-button type="primary" @click="handleGenerateDailyBatch" :loading="batchGenerating">{{ dailyBatch ? '重新生成并覆盖' : '生成今日批次' }}</el-button>
-            </div>
-          </template>
-        </SectionHeader>
-      </template>
-
-      <el-skeleton v-if="batchLoading" :rows="4" animated />
-      <el-empty v-else-if="!dailyBatch" description="今日批次尚未生成" />
-      <template v-else>
-        <div class="batch-summary">
-          <el-tag type="info">{{ dailyBatch.batch_date }}</el-tag>
-          <el-tag type="success">{{ dailyBatch.item_count }} 张</el-tag>
-          <el-tag>{{ dailyBatch.canvas_template }}</el-tag>
-        </div>
-        <div class="batch-grid">
-          <div v-for="item in dailyBatch.items" :key="item.id" class="batch-item">
-            <button type="button" class="batch-preview-trigger" @click="openDitherPreview(item)"><img class="batch-preview" :src="resolveProtectedUrl(item.preview_url)" :alt="item.photo?.caption || getFileName(item.photo?.file_path || '')"></button>
-            <div class="batch-item-meta">
-              <div class="batch-item-title">
-                #{{ item.sequence }} {{ item.photo?.caption || getFileName(item.photo?.file_path || '') }}
-                <el-tag v-if="item.curation_channel" size="small" :type="curationChannelType(item.curation_channel)" effect="plain" class="curation-tag">{{ curationChannelLabel(item.curation_channel) }}</el-tag>
-              </div>
-              <div class="batch-item-subtitle">{{ formatPhotoDate(item.photo?.taken_at) || '未知时间' }}<span v-if="item.photo?.location"> · {{ item.photo.location }}</span>
-              </div>
-              <div class="batch-asset-tags">
-                <el-tag v-for="asset in item.assets" :key="asset.id" size="small">{{ asset.render_profile }}</el-tag>
-              </div>
-            </div>
-          </div>
-        </div>
-      </template>
-    </el-card>
-
-    <el-card shadow="never" class="history-card">
-      <template #header>
-        <SectionHeader :icon="Clock" title="历史批次">
-          <template #actions>
-            <el-button @click="loadBatchHistory" :loading="historyLoading">刷新历史</el-button>
-          </template>
-        </SectionHeader>
-      </template>
-
-      <el-skeleton v-if="historyLoading" :rows="4" animated />
-      <el-empty v-else-if="batchHistory.length === 0" description="暂无历史批次" />
-      <div v-else class="history-list">
-        <el-collapse v-model="activeHistoryNames" @change="onHistoryCollapseChange">
-          <el-collapse-item v-for="batch in batchHistory" :key="batch.id" :name="String(batch.id)">
-            <template #title>
-              <div class="history-title">
-                <span>{{ batch.batch_date }}</span>
-                <span class="history-title-meta">{{ batch.item_count }} 张 · {{ batch.status }}</span>
-              </div>
+          <el-card shadow="never" class="daily-batch-card">
+            <template #header>
+              <SectionHeader :icon="Files" title="今日批次">
+                <template #actions>
+                  <div class="header-actions-row">
+                    <el-button @click="loadDailyBatch" :loading="batchLoading">刷新</el-button>
+                    <el-button type="primary" @click="handleGenerateDailyBatch" :loading="batchGenerating">{{ dailyBatch ? '重新生成并覆盖' : '生成今日批次' }}</el-button>
+                  </div>
+                </template>
+              </SectionHeader>
             </template>
-            <template v-if="isBatchExpanded(batch.id)">
-              <el-skeleton v-if="batchDetailLoading[batch.id]" :rows="3" animated />
-              <div v-else-if="batchDetailError[batch.id]" class="batch-detail-error">
-                <span>{{ batchDetailError[batch.id] }}</span>
-                <el-button size="small" @click="reloadBatchDetail(batch.id)">重试</el-button>
+
+            <el-skeleton v-if="batchLoading" :rows="4" animated />
+            <el-empty v-else-if="!dailyBatch" description="今日批次尚未生成" />
+            <template v-else>
+              <div class="batch-summary">
+                <el-tag type="info">{{ dailyBatch.batch_date }}</el-tag>
+                <el-tag type="success">{{ dailyBatch.item_count }} 张</el-tag>
+                <el-tag>{{ dailyBatch.canvas_template }}</el-tag>
               </div>
-              <div v-else-if="batchDetailCache[batch.id]" class="batch-grid compact">
-                <div v-for="item in batchDetailCache[batch.id]?.items ?? []" :key="item.id" class="batch-item compact">
-                  <button type="button" class="batch-preview-trigger" @click="openDitherPreview(item)"><img class="batch-preview" loading="lazy" :src="resolveProtectedUrl(item.preview_url)" :alt="item.photo?.caption || getFileName(item.photo?.file_path || '')"></button>
+              <div class="batch-grid">
+                <div v-for="item in dailyBatch.items" :key="item.id" class="batch-item">
+                  <button type="button" class="batch-preview-trigger" @click="openDitherPreview(item)"><img class="batch-preview" :src="resolveProtectedUrl(item.preview_url)" :alt="item.photo?.caption || getFileName(item.photo?.file_path || '')"></button>
                   <div class="batch-item-meta">
                     <div class="batch-item-title">
                       #{{ item.sequence }} {{ item.photo?.caption || getFileName(item.photo?.file_path || '') }}
                       <el-tag v-if="item.curation_channel" size="small" :type="curationChannelType(item.curation_channel)" effect="plain" class="curation-tag">{{ curationChannelLabel(item.curation_channel) }}</el-tag>
                     </div>
-                    <div class="batch-asset-links">
-                      <a v-for="asset in item.assets" :key="asset.id" :href="resolveProtectedUrl(asset.bin_url || '')" target="_blank" rel="noreferrer">{{ asset.render_profile }}</a>
+                    <div class="batch-item-subtitle">{{ formatPhotoDate(item.photo?.taken_at) || '未知时间' }}<span v-if="item.photo?.location"> · {{ item.photo.location }}</span>
+                    </div>
+                    <div class="batch-asset-tags">
+                      <el-tag v-for="asset in item.assets" :key="asset.id" size="small">{{ asset.render_profile }}</el-tag>
                     </div>
                   </div>
                 </div>
               </div>
             </template>
-          </el-collapse-item>
-        </el-collapse>
-      </div>
-    </el-card>
+          </el-card>
+
+          <el-card shadow="never" class="history-card">
+            <template #header>
+              <SectionHeader :icon="Clock" title="历史批次">
+                <template #actions>
+                  <el-button @click="loadBatchHistory" :loading="historyLoading">刷新历史</el-button>
+                </template>
+              </SectionHeader>
+            </template>
+
+            <el-skeleton v-if="historyLoading" :rows="4" animated />
+            <el-empty v-else-if="batchHistory.length === 0" description="暂无历史批次" />
+            <div v-else class="history-list">
+              <el-collapse v-model="activeHistoryNames" @change="onHistoryCollapseChange">
+                <el-collapse-item v-for="batch in batchHistory" :key="batch.id" :name="String(batch.id)">
+                  <template #title>
+                    <div class="history-title">
+                      <span>{{ batch.batch_date }}</span>
+                      <span class="history-title-meta">{{ batch.item_count }} 张 · {{ batch.status }}</span>
+                    </div>
+                  </template>
+                  <template v-if="isBatchExpanded(batch.id)">
+                    <el-skeleton v-if="batchDetailLoading[batch.id]" :rows="3" animated />
+                    <div v-else-if="batchDetailError[batch.id]" class="batch-detail-error">
+                      <span>{{ batchDetailError[batch.id] }}</span>
+                      <el-button size="small" @click="reloadBatchDetail(batch.id)">重试</el-button>
+                    </div>
+                    <div v-else-if="batchDetailCache[batch.id]" class="batch-grid compact">
+                      <div v-for="item in batchDetailCache[batch.id]?.items ?? []" :key="item.id" class="batch-item compact">
+                        <button type="button" class="batch-preview-trigger" @click="openDitherPreview(item)"><img class="batch-preview" loading="lazy" :src="resolveProtectedUrl(item.preview_url)" :alt="item.photo?.caption || getFileName(item.photo?.file_path || '')"></button>
+                        <div class="batch-item-meta">
+                          <div class="batch-item-title">
+                            #{{ item.sequence }} {{ item.photo?.caption || getFileName(item.photo?.file_path || '') }}
+                            <el-tag v-if="item.curation_channel" size="small" :type="curationChannelType(item.curation_channel)" effect="plain" class="curation-tag">{{ curationChannelLabel(item.curation_channel) }}</el-tag>
+                          </div>
+                          <div class="batch-asset-links">
+                            <a v-for="asset in item.assets" :key="asset.id" :href="resolveProtectedUrl(asset.bin_url || '')" target="_blank" rel="noreferrer">{{ asset.render_profile }}</a>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </el-collapse-item>
+              </el-collapse>
+            </div>
+          </el-card>
+
+          <div class="preview-layout">
+            <el-card shadow="never" class="calendar-card">
+              <template #header>
+                <SectionHeader :icon="Calendar" title="日期预览">
+                  <template #actions>
+                    <el-tag type="info" effect="plain">{{ previewDateLabel }}</el-tag>
+                  </template>
+                </SectionHeader>
+              </template>
+
+              <el-calendar ref="previewCalendarRef" v-model="previewCalendarDate" class="preview-calendar">
+                <template #header>
+                  <div class="calendar-nav">
+                    <el-button text @click="selectCalendarDate('prev-month')">上月</el-button>
+                    <el-button text @click="selectCalendarDate('today')">今天</el-button>
+                    <el-button text @click="selectCalendarDate('next-month')">下月</el-button>
+                  </div>
+                </template>
+                <template #date-cell="{ data }">
+                  <div
+                    class="calendar-cell"
+                    :class="{ 'is-preview-date': data.day === previewDateValue }"
+                  >
+                    <span class="calendar-day">{{ getCalendarDay(data.day) }}</span>
+                  </div>
+                </template>
+              </el-calendar>
+            </el-card>
+
+            <el-card shadow="never" class="preview-card">
+              <template #header>
+                <SectionHeader :icon="Picture" title="策略预览">
+                  <template #actions>
+                    <div class="preview-tags">
+                      <el-tag type="success">已找到 {{ previewPhotos.length }} / {{ form.dailyCount }} 张</el-tag>
+                    </div>
+                  </template>
+                </SectionHeader>
+              </template>
+
+              <el-alert
+                v-if="!previewSupported"
+                title="当前策略暂不支持预览。"
+                type="warning"
+                :closable="false"
+              />
+
+              <el-skeleton v-else-if="previewLoading" :rows="4" animated />
+
+              <el-empty
+                v-else-if="previewPhotos.length === 0"
+                :description="emptyPreviewText"
+              />
+
+              <div v-else class="preview-grid">
+                <div
+                  v-for="photo in previewPhotos"
+                  :key="photo.id"
+                  class="preview-item"
+                >
+                  <button
+                    type="button"
+                    class="preview-image-trigger"
+                    @click="openFramePreview(photo)"
+                  >
+                    <img
+                      class="preview-image"
+                      :src="getPhotoFramePreviewUrl(photo.id, photo.updated_at)"
+                      :alt="photo.caption || getFileName(photo.file_path)"
+                    />
+                  </button>
+                  <div class="preview-meta">
+                    <div class="preview-title">
+                      {{ photo.caption || getFileName(photo.file_path) }}
+                    </div>
+                    <div class="preview-subtitle">
+                      {{ formatPhotoDate(photo.taken_at) || '未知时间' }}
+                      <span v-if="photo.location"> · {{ photo.location }}</span>
+                    </div>
+                    <div class="preview-score">
+                      <span>回忆 {{ photo.memory_score ?? 0 }} / 美观 {{ photo.beauty_score ?? 0 }}</span>
+                      <el-tag v-if="photo.curation_channel" size="small" :type="curationChannelType(photo.curation_channel)" effect="plain" class="curation-tag">{{ curationChannelLabel(photo.curation_channel) }}</el-tag>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </el-card>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- Tab 2: 策略与权重配置（低频参数调优） -->
+      <el-tab-pane label="策略与权重配置" name="config">
+        <el-card shadow="never">
+          <template #header>
+            <SectionHeader :icon="View" title="展示策略">
+              <template #actions>
+                <el-button type="primary" size="small" @click="handleSave" :loading="saving">保存配置</el-button>
+                <el-button size="small" @click="handleReset">重置</el-button>
+                <el-button size="small" @click="handlePreview" :loading="previewLoading">刷新预览</el-button>
+              </template>
+            </SectionHeader>
+          </template>
+
+          <el-form :model="form" label-width="150px" class="display-form">
+            <el-form-item label="展示策略">
+              <el-select v-model="form.algorithm" placeholder="请选择策略" class="full-width">
+                <el-option label="随机选择" value="random" />
+                <el-option label="往年今日" value="on_this_day" />
+                <el-option label="事件策展" value="event_curated" />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item label="每日挑选数量">
+              <el-input-number
+                v-model="form.dailyCount"
+                :min="1"
+                :max="20"
+                :step="1"
+                class="input-number-width-lg"
+              />
+              <span class="help-text">每天为设备挑选展示的照片数量</span>
+            </el-form-item>
+
+            <el-form-item label="美学评分阈值">
+              <el-slider
+                v-model="form.minBeautyScore"
+                :min="0"
+                :max="100"
+                :step="5"
+                show-stops
+                show-input
+              />
+            </el-form-item>
+
+            <el-form-item label="回忆价值阈值">
+              <el-slider
+                v-model="form.minMemoryScore"
+                :min="0"
+                :max="100"
+                :step="5"
+                show-stops
+                show-input
+              />
+            </el-form-item>
+
+            <!-- 策展引擎参数（仅 event_curated 时显示） -->
+            <template v-if="form.algorithm === 'event_curated'">
+              <el-divider content-position="left">提名控制</el-divider>
+
+              <el-form-item label="时光隧道窗口">
+                <el-input-number
+                  v-model="form.curationTimeTunnelDays"
+                  :min="1"
+                  :max="30"
+                  :step="1"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">往年今日 ±N 天范围</span>
+              </el-form-item>
+
+              <el-form-item label="巅峰回忆提名数">
+                <el-input-number
+                  v-model="form.curationTopEventsLimit"
+                  :min="5"
+                  :max="50"
+                  :step="5"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">全库高分事件候选数量</span>
+              </el-form-item>
+
+              <el-form-item label="地理漂移提名数">
+                <el-input-number
+                  v-model="form.curationGeoEventsLimit"
+                  :min="3"
+                  :max="30"
+                  :step="1"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">距常驻地最远的事件候选数量</span>
+              </el-form-item>
+
+              <el-form-item label="遗珠美感阈值">
+                <el-slider
+                  v-model="form.curationHiddenGemsMinBeauty"
+                  :min="0"
+                  :max="100"
+                  :step="5"
+                  show-stops
+                  show-input
+                />
+              </el-form-item>
+
+              <el-form-item label="人物专题提名数">
+                <el-input-number
+                  v-model="form.curationPeopleEventsLimit"
+                  :min="3"
+                  :max="30"
+                  :step="1"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">含人物关键词事件候选数量</span>
+              </el-form-item>
+
+              <el-form-item label="季节专题提名数">
+                <el-input-number
+                  v-model="form.curationSeasonEventsLimit"
+                  :min="3"
+                  :max="30"
+                  :step="1"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">含当季关键词事件候选数量</span>
+              </el-form-item>
+
+              <el-divider content-position="left">评分修正</el-divider>
+
+              <el-form-item label="季节对齐加权">
+                <el-input-number
+                  v-model="form.curationSeasonBoost"
+                  :min="1.0"
+                  :max="3.0"
+                  :step="0.1"
+                  :precision="1"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">拍摄月份与当前月份一致时的加权倍数</span>
+              </el-form-item>
+
+              <el-form-item label="新鲜度惩罚">
+                <el-input-number
+                  v-model="form.curationFreshnessPenalty"
+                  :min="0.01"
+                  :max="1.0"
+                  :step="0.05"
+                  :precision="2"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">近期展示过的事件评分衰减系数（越小惩罚越重）</span>
+              </el-form-item>
+
+              <el-form-item label="人物偏好加分">
+                <el-input-number
+                  v-model="form.curationPeopleBonus"
+                  :min="0"
+                  :max="50"
+                  :step="5"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">包含人物的事件额外加分</span>
+              </el-form-item>
+
+              <el-form-item label="展示衰减因子">
+                <el-input-number
+                  v-model="form.curationDisplayDecayFactor"
+                  :min="0.01"
+                  :max="1.0"
+                  :step="0.05"
+                  :precision="2"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">展示次数越多评分越低，公式: 1/(1+次数×因子)</span>
+              </el-form-item>
+
+              <el-form-item label="新鲜度窗口">
+                <el-input-number
+                  v-model="form.curationFreshnessDays"
+                  :min="7"
+                  :max="90"
+                  :step="7"
+                  class="input-number-width-lg"
+                />
+                <span class="help-text">近 N 天内展示过的事件受新鲜度惩罚</span>
+              </el-form-item>
+            </template>
+          </el-form>
+
+          <el-alert type="info" :closable="false" class="display-note">
+            <template #default>
+              <div class="clustering-link-note">
+                <span>根据不同算法，设备会从照片库中挑选当天最适合展示的照片。事件聚类（增量聚类 / 全量重建）已迁移至「事件浏览」页面。</span>
+                <el-button size="small" plain @click="router.push('/events')">前往事件浏览</el-button>
+              </div>
+            </template>
+          </el-alert>
+        </el-card>
+      </el-tab-pane>
+    </el-tabs>
     <el-dialog
       v-model="previewVisible"
       class="preview-dialog"
@@ -482,11 +492,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import SectionHeader from '@/components/SectionHeader.vue'
-import http from '@/utils/request'
-import type { ApiResponse } from '@/types/api'
 
 import { Calendar, Clock, Files, Picture, View } from '@element-plus/icons-vue'
 import { displayStrategyApi, defaultDisplayStrategyConfig } from '@/api/config'
@@ -494,10 +502,39 @@ import type { DisplayPreviewResponse, DisplayStrategyConfig } from '@/api/config
 import { dailyDisplayApi, type DailyDisplayBatch, type DailyDisplayBatchSummary, type RenderProfileOption } from '@/api/display'
 import type { Photo } from '@/types/photo'
 
-
+type DisplayTab = 'batch' | 'config'
 type CalendarControlAction = 'prev-month' | 'today' | 'next-month'
 
+const route = useRoute()
 const router = useRouter()
+
+const resolveTab = (raw: unknown): DisplayTab => (raw === 'config' ? 'config' : 'batch')
+const activeTab = ref<DisplayTab>(resolveTab(route.query.tab))
+
+watch(() => route.query.tab, (nextTab) => {
+  const resolved = resolveTab(nextTab)
+  if (resolved !== activeTab.value) {
+    activeTab.value = resolved
+  }
+})
+
+const switchTab = (tab: DisplayTab) => {
+  activeTab.value = tab
+  router.replace({ query: { ...route.query, tab } })
+}
+
+const handleTabChange = (tabName: string | number) => {
+  switchTab(resolveTab(tabName))
+}
+
+const algorithmLabel = computed(() => {
+  switch (form.value.algorithm) {
+    case 'random': return '随机选择'
+    case 'on_this_day': return '往年今日'
+    case 'event_curated': return '事件策展'
+    default: return form.value.algorithm
+  }
+})
 const form = ref<DisplayStrategyConfig>({ ...defaultDisplayStrategyConfig })
 const previewCalendarRef = ref<{ selectDate: (action: CalendarControlAction) => void } | null>(null)
 const previewCalendarDate = ref(new Date())
@@ -952,115 +989,16 @@ const loadRenderProfiles = async () => {
   }
 }
 
-// --- 事件聚类 ---
-
-interface ClusteringProgress {
-  phase: string
-  total_photos: number
-  processed_photos: number
-  events_created: number
-  events_updated: number
-}
-
-interface ClusteringTask {
-  id: string
-  type: string
-  status: string
-  progress?: ClusteringProgress
-  error_message?: string
-  started_at: string
-  completed_at?: string
-}
-
-const clusteringLoading = ref(false)
-const clusteringTask = ref<ClusteringTask | null>(null)
-let clusteringPollTimer: number | undefined
-
-const clusteringStatusType = computed<'' | 'success' | 'warning' | 'danger' | 'info'>(() => {
-  switch (clusteringTask.value?.status) {
-    case 'running': return 'warning'
-    case 'completed': return 'success'
-    case 'failed': return 'danger'
-    default: return 'info'
-  }
-})
-
-const clusteringStatusText = computed(() => {
-  const task = clusteringTask.value
-  if (!task) return ''
-  const typeLabel = task.type === 'rebuild' ? '全量重建' : '增量聚类'
-  switch (task.status) {
-    case 'running': return `${typeLabel}运行中…`
-    case 'stopping': return `${typeLabel}停止中…`
-    case 'completed': return `${typeLabel}已完成`
-    case 'failed': return `${typeLabel}失败: ${task.error_message || '未知错误'}`
-    default: return `${typeLabel}: ${task.status}`
-  }
-})
-
-const pollClusteringTask = async () => {
-  try {
-    const res = await http.get<ApiResponse<ClusteringTask>>('/events/cluster/task')
-    clusteringTask.value = res.data?.data || null
-    if (clusteringTask.value?.status === 'running' || clusteringTask.value?.status === 'stopping') {
-      clusteringPollTimer = window.setTimeout(pollClusteringTask, 2000)
-    } else {
-      clusteringLoading.value = false
-    }
-  } catch {
-    clusteringLoading.value = false
-  }
-}
-
-const handleStartClustering = async (type: 'incremental' | 'rebuild') => {
-  if (type === 'rebuild') {
-    try {
-      await ElMessageBox.confirm(
-        '全量重建将删除所有现有事件并重新聚类，确定继续？',
-        '确认全量重建',
-        { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
-      )
-    } catch {
-      return
-    }
-  }
-
-  clusteringLoading.value = true
-  try {
-    const endpoint = type === 'rebuild' ? '/events/rebuild' : '/events/cluster'
-    await http.post(endpoint)
-    ElMessage.success(type === 'rebuild' ? '全量重建任务已启动' : '增量聚类任务已启动')
-    await pollClusteringTask()
-  } catch (error: any) {
-    ElMessage.error(error.response?.data?.error?.message || error.message || '启动聚类失败')
-    clusteringLoading.value = false
-  }
-}
-
-const handleStopClustering = async () => {
-  try {
-    await http.post('/events/cluster/stop')
-    ElMessage.success('停止请求已发送')
-  } catch (error: any) {
-    ElMessage.error(error.response?.data?.error?.message || '停止失败')
-  }
-}
-
 onMounted(() => {
   loadConfig()
   loadDailyBatch()
   loadBatchHistory()
   loadRenderProfiles()
-  // 加载聚类任务状态（仅当选择事件策展时可见，但提前加载无害）
-  pollClusteringTask()
 })
 
 onUnmounted(() => {
   if (previewTimer && typeof window !== 'undefined') {
     window.clearTimeout(previewTimer)
-  }
-  if (clusteringPollTimer && typeof window !== 'undefined') {
-    window.clearTimeout(clusteringPollTimer)
   }
 })
 </script>
@@ -1072,19 +1010,48 @@ onUnmounted(() => {
   gap: 12px;
 }
 
+.display-tabs :deep(.el-tabs__header) {
+  margin-bottom: var(--spacing-md);
+}
+
+.tab-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.strategy-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+}
+
+.strategy-summary-tags,
+.strategy-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clustering-link-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .help-text {
   margin-left: 10px;
   color: #909399;
   font-size: 12px;
-}
-
-.clustering-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 0 0 150px;
-  margin-top: -8px;
-  margin-bottom: 12px;
 }
 
 .preview-layout {

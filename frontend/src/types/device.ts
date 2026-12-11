@@ -23,4 +23,17 @@ export interface DeviceStats {
   online: number
   online_devices?: number
   offline_devices?: number
+  by_type?: Record<string, number>
+}
+
+export interface DeviceDisplayRecordItem {
+  id: number
+  photo_id: number
+  displayed_at: string
+  display_duration: number
+  trigger_type: string
+  photo_file_name: string
+  photo_caption: string
+  photo_location: string
+  photo_taken_at?: string
 }

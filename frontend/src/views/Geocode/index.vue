@@ -1,5 +1,5 @@
 <template>
-  <div class="geocode-page">
+  <div class="geocode-page" :class="{ 'is-embedded': embedded }">
     <el-card shadow="never" class="section-card animate-fade-in">
       <template #header>
         <SectionHeader :icon="Location" title="后台任务">
@@ -80,6 +80,10 @@ import SectionHeader from '@/components/SectionHeader.vue'
 import { geocodeApi } from '@/api/geocode'
 import type { GeocodeStats, GeocodeTask } from '@/types/geocode'
 
+defineProps<{
+  embedded?: boolean
+}>()
+
 const task = ref<GeocodeTask | null>(null)
 const stats = ref<GeocodeStats>({ total: 0, pending: 0, queued: 0, processing: 0, completed: 0, failed: 0, cancelled: 0 })
 const starting = ref(false)
@@ -106,6 +110,7 @@ watch(backgroundLogs, async () => { await nextTick(); if (logContainerRef.value)
 
 <style scoped>
 .geocode-page { display:flex; flex-direction:column; gap:20px; padding: var(--spacing-xl); }
+.geocode-page.is-embedded { padding: 0; }
 .section-card { border-radius:18px; }
 .section-card :deep(.el-card__header) { padding: 22px 28px; }
 .section-card :deep(.el-card__body) { padding: 24px 28px; }

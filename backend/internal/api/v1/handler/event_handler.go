@@ -27,7 +27,7 @@ func NewEventHandler(clusteringService service.EventClusteringService, eventRepo
 	}
 }
 
-// ListEvents 事件列表（分页）
+// ListEvents 事件列表（分页，支持可选筛选和排序）
 func (h *EventHandler) ListEvents(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
@@ -39,7 +39,26 @@ func (h *EventHandler) ListEvents(c *gin.Context) {
 		pageSize = 20
 	}
 
-	events, total, err := h.eventRepo.List(page, pageSize)
+	filter := repository.EventListFilter{
+		Search:     c.Query("search"),
+		Category:   c.Query("category"),
+		ScoredOnly: c.Query("scored_only") == "true" || c.Query("scored_only") == "1",
+		SortBy:     c.Query("sort_by"),
+	}
+	if filter.Search == "" {
+		filter.Search = c.Query("q")
+	}
+
+	var (
+		events []*model.Event
+		total  int64
+		err    error
+	)
+	if filter.Search == "" && filter.Category == "" && !filter.ScoredOnly && filter.SortBy == "" {
+		events, total, err = h.eventRepo.List(page, pageSize)
+	} else {
+		events, total, err = h.eventRepo.ListFiltered(page, pageSize, filter)
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, model.Response{Success: false, Error: &model.ErrorInfo{Code: "LIST_FAILED", Message: err.Error()}})
 		return

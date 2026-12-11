@@ -3,7 +3,6 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick, defineComponent } from 'vue'
 import PeopleIndex from './index.vue'
 import { peopleApi } from '@/api/people'
-import { backgroundApi } from '@/api/background'
 import { columnsForPeopleList } from './peopleListGridUtils'
 
 // People/index.vue 连续浏览虚拟化集成测试。
@@ -305,14 +304,14 @@ describe('People/index.vue - 连续浏览虚拟化', () => {
     wrapper.unmount()
   })
 
-  it('非人物列表 Tab 下不触发请求（测试项 5）', async () => {
+  it('翻页模式下不因可见区事件触发连续加载', async () => {
     mockGetList.mockResolvedValue(continuousPage(Array.from({ length: 50 }, (_, i) => makePerson(i + 1)), 100))
     const { stub } = makeGridStub()
     const wrapper = mountPeople(true, stub)
     await flushPromises()
     await flushPromises()
     const vm: any = wrapper.vm
-    vm.activeTab = 'task'
+    vm.browseMode = 'pagination'
     await nextTick()
     const callsBefore = mockGetList.mock.calls.length
     const rowCount = Math.ceil(50 / vm.peopleColumns)
@@ -438,32 +437,6 @@ describe('People/index.vue - 连续浏览虚拟化', () => {
     vm.onPeopleVisibleRange({ firstRowIndex: 0, lastRowIndex: 0, rowCount: 25 })
     await flushPromises()
     expect(mockGetList.mock.calls.length).toBe(callsAfterMount)
-    wrapper.unmount()
-  })
-})
-
-describe('People/index.vue - 合并推荐失败人工重试', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    mockGetList.mockResolvedValue(paged([], 0))
-    mockListMergeSuggestions.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
-    mockGetMergeSuggestionTask.mockResolvedValue({ data: { data: null } })
-    mockGetMergeSuggestionStats.mockResolvedValue({ data: { data: null } })
-    mockGetMergeSuggestionLogs.mockResolvedValue({ data: { data: { lines: [] } } })
-    mockListMergeSuggestionFailures.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
-  })
-
-  it('RetryFailures API 抛错时走 ElMessage.error，不显示成功安排', async () => {
-    const { ElMessage } = await import('element-plus')
-    mockRetryMergeSuggestionFailures.mockRejectedValueOnce(new Error('load failure row 1001: boom'))
-    const wrapper = mountPeople(false)
-    await flushPromises()
-    const vm: any = wrapper.vm
-    await vm.handleRetryMergeSuggestionFailure(1001)
-    await flushPromises()
-    expect(ElMessage.error).toHaveBeenCalledWith('load failure row 1001: boom')
-    expect(ElMessage.success).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

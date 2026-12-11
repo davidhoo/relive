@@ -1,5 +1,5 @@
 <template>
-  <div class="analysis-page">
+  <div class="analysis-page" :class="{ 'is-embedded': embedded }">
     <div class="section-stack">
       <el-card shadow="never" class="section-card animate-fade-in">
         <template #header>
@@ -8,7 +8,7 @@
               <div class="header-actions-inline">
                 <span class="status-pill" :class="providerPillClass">AI {{ providerPillText }}</span>
                 <span class="status-pill" :class="runtimePillClass">{{ runtimePillText }}</span>
-                <el-button size="small" plain @click="$router.push('/config')">
+                <el-button size="small" plain @click="$router.push('/config?tab=ai')">
                   <el-icon><Setting /></el-icon>
                   前往配置
                 </el-button>
@@ -248,6 +248,10 @@ import { Cpu, DataLine, MagicStick, Setting } from '@element-plus/icons-vue'
 import { aiApi } from '@/api/ai'
 import type { AIAnalyzeProgress, AIProviderInfo, AnalysisRuntimeStatus } from '@/types/ai'
 import dayjs from 'dayjs'
+
+defineProps<{
+  embedded?: boolean
+}>()
 
 const providerInfo = ref<AIProviderInfo | null>(null)
 const progress = ref<AIAnalyzeProgress | null>(null)
@@ -555,6 +559,12 @@ watch(backgroundLogs, async () => {
   padding: var(--spacing-xl);
   background: var(--color-bg-primary);
   min-height: 100vh;
+}
+
+.analysis-page.is-embedded {
+  padding: 0;
+  min-height: auto;
+  background: transparent;
 }
 
 .status-pill,

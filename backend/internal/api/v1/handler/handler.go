@@ -29,6 +29,7 @@ type Handlers struct {
 func NewHandlers(db *gorm.DB, services *service.Services, repos *repository.Repositories, cfg *config.Config, appState *lifecycle.State) *Handlers {
 	// 创建设备处理器
 	deviceHandler := NewDeviceHandler(services.Device)
+	deviceHandler.SetDB(db)
 
 	handlers := &Handlers{
 		System:     NewSystemHandler(services.System, cfg, appState),

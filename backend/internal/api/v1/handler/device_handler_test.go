@@ -280,3 +280,47 @@ func TestDeviceHandlerUpdateDeviceEnabled(t *testing.T) {
 		t.Fatal("expected device to be disabled")
 	}
 }
+
+func TestDeviceHandlerGetDeviceDisplayRecords(t *testing.T) {
+	handler, db := newDeviceHandlerForTest(t)
+	handler.SetDB(db)
+
+	if err := db.AutoMigrate(&model.DisplayRecord{}, &model.Photo{}); err != nil {
+		t.Fatalf("migrate test tables: %v", err)
+	}
+
+	device := &model.Device{DeviceID: "FRAME01", Name: "Living Frame", APIKey: "sk-relive-f1", DeviceType: model.DeviceTypeEmbedded, IsEnabled: true}
+	if err := db.Create(device).Error; err != nil {
+		t.Fatalf("create device: %v", err)
+	}
+	photo := &model.Photo{FilePath: "/photos/a.jpg", FileName: "a.jpg", FileHash: "h1", Caption: "海风吹过", Location: "威海", Status: model.PhotoStatusActive}
+	if err := db.Create(photo).Error; err != nil {
+		t.Fatalf("create photo: %v", err)
+	}
+	record := &model.DisplayRecord{
+		PhotoID:         photo.ID,
+		DeviceID:        device.ID,
+		DisplayedAt:     time.Now(),
+		DisplayDuration: 3600,
+		TriggerType:     model.TriggerTypeScheduled,
+	}
+	if err := db.Create(record).Error; err != nil {
+		t.Fatalf("create display record: %v", err)
+	}
+
+	recorder := performJSONRequest(t, http.MethodGet, "/api/v1/devices/FRAME01/display-records?page=1&page_size=10", nil,
+		gin.Params{{Key: "device_id", Value: "FRAME01"}}, handler.GetDeviceDisplayRecords)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", recorder.Code, recorder.Body.String())
+	}
+
+	resp := decodeAPIResponse(t, recorder)
+	if !resp.Success {
+		t.Fatalf("expected success response, got %+v", resp)
+	}
+
+	paged := decodeResponseData[model.PagedResponse](t, resp)
+	if paged.Total != 1 {
+		t.Fatalf("expected total 1, got %d", paged.Total)
+	}
+}

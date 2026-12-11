@@ -261,3 +261,66 @@ func TestEventRepo_GetOnThisDayEvents(t *testing.T) {
 	}
 	assert.Contains(t, ids, e.ID)
 }
+
+func TestEventRepo_ListFiltered(t *testing.T) {
+	db := setupEventTestDB(t)
+	repo := NewEventRepository(db)
+
+	base := time.Date(2025, 5, 1, 10, 0, 0, 0, time.UTC)
+	coverID := uint(1)
+	e1 := &model.Event{
+		StartTime:       base,
+		EndTime:         base.Add(2 * time.Hour),
+		PhotoCount:      12,
+		Location:        "威海市荣成市",
+		PrimaryCategory: "人物",
+		PrimaryTag:      "钓鱼",
+		EventScore:      301.5,
+		DisplayCount:    2,
+		CoverPhotoID:    &coverID,
+	}
+	e2 := &model.Event{
+		StartTime:       base.Add(24 * time.Hour),
+		EndTime:         base.Add(26 * time.Hour),
+		PhotoCount:      5,
+		Location:        "北京市海淀区",
+		PrimaryCategory: "美食",
+		PrimaryTag:      "食堂",
+		EventScore:      0,
+		DisplayCount:    0,
+		CoverPhotoID:    &coverID,
+	}
+	e3 := &model.Event{
+		StartTime:       base.Add(48 * time.Hour),
+		EndTime:         base.Add(50 * time.Hour),
+		PhotoCount:      30,
+		Location:        "北京市海淀区",
+		PrimaryCategory: "旅行",
+		PrimaryTag:      "春游",
+		EventScore:      88.0,
+		DisplayCount:    5,
+		CoverPhotoID:    &coverID,
+	}
+	require.NoError(t, repo.Create(e1))
+	require.NoError(t, repo.Create(e2))
+	require.NoError(t, repo.Create(e3))
+
+	// Search keyword
+	items, total, err := repo.ListFiltered(1, 10, EventListFilter{Search: "钓鱼"})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	assert.Equal(t, e1.ID, items[0].ID)
+
+	// Category + scored only + sort by photo_count
+	items, total, err = repo.ListFiltered(1, 10, EventListFilter{Category: "旅行", ScoredOnly: true, SortBy: "photo_count"})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	assert.Equal(t, e3.ID, items[0].ID)
+
+	// Sort by event_score DESC with scored_only
+	items, total, err = repo.ListFiltered(1, 10, EventListFilter{ScoredOnly: true, SortBy: "event_score"})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), total)
+	assert.Equal(t, e1.ID, items[0].ID)
+	assert.Equal(t, e3.ID, items[1].ID)
+}

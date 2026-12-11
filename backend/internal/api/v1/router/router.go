@@ -130,6 +130,7 @@ func Setup(db *gorm.DB, cfg *config.Config, appState *lifecycle.State) (*gin.Eng
 			devicesManage.PUT("/:id/render-profile", handlers.Device.UpdateDeviceRenderProfile)
 			devicesManage.GET("/stats", handlers.Device.GetDeviceStats)
 			devicesManage.GET("", handlers.Device.GetDevices)
+			devicesManage.GET("/:device_id/display-records", handlers.Device.GetDeviceDisplayRecords)
 			devicesManage.GET("/:device_id", handlers.Device.GetDeviceByID)
 		}
 
