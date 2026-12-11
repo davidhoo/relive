@@ -62,6 +62,9 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
             BUILD_TIME=${{ steps.buildtime.outputs.build_time }}
 
+      - name: Fetch and verify YuNet model for ML image
+        run: ./scripts/fetch-yunet-model.sh
+
       - name: Build and push ML image
         uses: docker/build-push-action@v6
         with:
